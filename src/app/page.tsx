@@ -1,0 +1,74 @@
+// Home: DAMMA Wallet shell. Features arrive in later stages.
+
+const sections = [
+  {
+    title: "News",
+    body: "Posts and news about the tokens on your watchlist, each with a verification badge and a public report.",
+  },
+  {
+    title: "Check a text",
+    body: "Paste any text in English or Portuguese and get a report on its numeric market claims.",
+  },
+  {
+    title: "Watchlist",
+    body: "Search Solana tokens by name or contract address and follow them.",
+  },
+];
+
+export default function Home() {
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="bg-warn-soft px-4 py-2 text-center text-sm font-medium text-warn">
+        Demo wallet, devnet only. Never send real funds.
+      </div>
+
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-6 py-12">
+        <header className="flex flex-col gap-3">
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">
+            DAMMA Wallet
+          </p>
+          <h1 className="text-4xl font-semibold leading-tight">
+            Verified news for the Solana tokens you watch.
+          </h1>
+          <p className="text-lg text-ink-soft">
+            Every numeric claim is checked against CoinGecko market data at the
+            time it was published. Each report is hashed and anchored on Solana,
+            so anyone can verify it was not changed.
+          </p>
+        </header>
+
+        <section className="grid gap-4 sm:grid-cols-3">
+          {sections.map((s) => (
+            <div
+              key={s.title}
+              className="rounded-2xl border border-line bg-card p-5"
+            >
+              <h2 className="mb-2 font-semibold">{s.title}</h2>
+              <p className="text-sm text-ink-soft">{s.body}</p>
+              <p className="mt-4 font-mono text-xs text-accent">Coming soon</p>
+            </div>
+          ))}
+        </section>
+      </main>
+
+      <footer className="border-t border-line px-6 py-6 text-center text-xs text-ink-soft">
+        <p>
+          Not investment advice. This report verifies factual claims against
+          market data only.
+        </p>
+        <p className="mt-1">
+          Data provided by{" "}
+          <a
+            href="https://www.coingecko.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline"
+          >
+            CoinGecko
+          </a>
+          .
+        </p>
+      </footer>
+    </div>
+  );
+}
