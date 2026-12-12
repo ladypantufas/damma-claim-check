@@ -267,6 +267,19 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
           </Section>
         )}
 
+        {r.steps.step4_br_market_block && (
+          <Section n={4} title="Brazilian market block: B3, Ibovespa and Selic">
+            <ul className="flex flex-col gap-2 text-sm">
+              {r.steps.step4_br_market_block.claims.map((c) => (
+                <li key={c.metric + c.asset + c.claimed_value}>
+                  <span className="font-medium">{c.verdict}:</span> &ldquo;{c.quote}&rdquo;
+                  <span className="block pl-4 text-ink-soft">{c.detail} Source: {c.data_source}.</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
         {r.steps.step4_reputational_block && (
           <Section n={4} title="Reputational block: track record">
             <p className="text-sm">{r.steps.step4_reputational_block.verdict}</p>

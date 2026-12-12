@@ -14,6 +14,7 @@ import { journalisticBlock, type JournalisticBlock } from "../journalistic/block
 import { blocksLabel, defaultBlocks, planBlocks, reputationalBlock, synthesis, type BlockConfig, type BlockName, type BlockPlan, type ReputationalBlock } from "./blocks";
 import { outletOf } from "./store";
 import { trackRecord, type TrackRecord } from "./track-record";
+import { checkBrClaims, findBrClaims, type BrCheckedClaim } from "../market-br/check";
 
 export const REPORT_VERSION = "damma-claimcheck-v1";
 export const DISCLAIMER = "Not investment advice. This report verifies factual claims against market data only.";
@@ -43,7 +44,7 @@ function methodText(): string {
     "Step 1: two language models list the numeric market claims in the text at the same time; a claim found by both is stronger, a claim found by one only is marked for review; every quote must be found in the text, and the person reviews the claims.",
     "Step 2: the pasted text is compared with the linked page (sentences and numbers); a separate model call flags sentences that may come from another context; conclusions stated as fact without supporting data are flagged.",
     "Step 3: statements attributed to people or organizations are listed with the name and role as written; a speaker who is a partner, founder, executive or spokesperson of a company in the text, or the company itself, is marked as an interested source. The author handle is compared with the official X/Twitter account CoinGecko lists for the token; links are classified as primary or secondary; conflict-of-interest statements are found with a fixed phrase list; the article byline is compared with the page metadata.",
-    "Step 4: the thematic blocks run together and complement each other. The journalistic block always runs: it lists up to 5 general factual statements and the source the text gives for each (published fact-checks, evidence and verdict are not run in this version). The News block runs when the text has crypto market numbers or a Solana token. The reputational block counts earlier reports from the same outlet or author in this database; it is not a rating. Each block can be switched off per analysis.",
+    "Step 4: the thematic blocks run together and complement each other. The journalistic block always runs: it lists up to 5 general factual statements and the source the text gives for each (published fact-checks, evidence and verdict are not run in this version). The News block runs when the text has crypto market numbers or a Solana token. The Brazilian market block runs when the text has B3 stock, Ibovespa or Selic numbers: found by fixed rules (no language model) and checked against brapi.dev daily closes and the Banco Central SGS Selic target; a weekly change is read as the publication week. The reputational block counts earlier reports from the same outlet or author in this database; it is not a rating. Each block can be switched off per analysis.",
     `Step 4 (News block rules): tolerances ${tol}. Volume outside tolerance is reported as a difference, not an error. Derivatives, chart levels, opinions and predictions are not checked. A past price move is compared with the hourly range of the ${PRICE_LEVEL_WINDOW_SECONDS / 3600} hours before publication.`,
     `Step 5: values are taken from CoinGecko at the publication time. Data more than ${MAX_GAP_SECONDS.price / 3600} hours away is inconclusive. A result "concludes" only with a single data point within ${CONCLUDES_MAX_GAP_SECONDS / 60} minutes; otherwise it "indicates".`,
   ].join(" ");
@@ -69,7 +70,7 @@ function assemble(
   checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean; found_by_models: string[] })[],
   notCheckable: (NotCheckable & { level_context: unknown })[],
   check: { started_at: string; finished_at: string },
-  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null },
+  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null },
 ) {
   const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
   const { integrity, authorship } = provenance;
@@ -125,10 +126,14 @@ function assemble(
         run: blocksLabel(step4.plan),
         synthesis: synthesis(step4.plan, {
           news: { checked: checked.length, confirmed: count("confirmed"), not_confirmed: checked.length - count("confirmed") },
+          br_market: step4.brMarket
+            ? { checked: step4.brMarket.length, confirmed: step4.brMarket.filter((c) => c.verdict === "confirmed").length, inaccurate: step4.brMarket.filter((c) => c.verdict === "inaccurate").length }
+            : undefined,
           journalistic: step4.journalistic ? { facts: step4.journalistic.facts.length, with_source: step4.journalistic.facts.filter((f) => f.source_in_text).length } : undefined,
           reputational: step4.reputational ? { earlier_reports: step4.reputational.records.reduce((a, t) => a + t.earlier_reports, 0) } : undefined,
         }),
       },
+      step4_br_market_block: step4.brMarket ? { claims: step4.brMarket, data_sources: ["brapi.dev", "Banco Central do Brasil, SGS (ODbL)"] } : null,
       step4_journalistic_block: step4.journalistic,
       step4_reputational_block: step4.reputational,
       step4_news_block: {
@@ -159,6 +164,7 @@ interface Deps {
   now?: () => Date;
   id?: () => string;
   history?: (kind: "outlet" | "author", value: string, excludeReportId: string) => Promise<TrackRecord>;
+  brCheck?: typeof checkBrClaims;
 }
 
 /** Steps 4 and 5 for the reviewed claims, then the report. Steps 1 to 3 come in as results. */
@@ -169,7 +175,8 @@ export async function buildReport(
   provenance: ProvenanceResult,
   deps: Deps = {},
 ): Promise<StoredReport> {
-  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord } = deps;
+  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims } = deps;
+  const brClaims = findBrClaims(input.text);
   const reportId = id();
   const outlet = outletOf(input.article_url);
   const plan = planBlocks(input.blocks ?? defaultBlocks(), {
@@ -177,6 +184,7 @@ export async function buildReport(
     tokens: provenance.tokens.length,
     outlet,
     author: input.author_handle,
+    brClaims: brClaims.length,
   });
   const started_at = now().toISOString();
   const checked = [];
@@ -210,7 +218,7 @@ export async function buildReport(
   }
   // Journalistic block: general facts that are not already market claims of the News block.
   const st = provenance.authorship.statements;
-  const marketQuotes = plan.news.run ? reviewed.map((c) => c.quote) : [];
+  const marketQuotes = [...(plan.news.run ? reviewed.map((c) => c.quote) : []), ...(plan.br_market.run ? brClaims.map((c) => c.quote) : [])];
   const facts = (st?.facts ?? []).filter((f) => !marketQuotes.some((q) => f.quote.includes(q) || q.includes(f.quote)));
   const journalistic = plan.journalistic.run ? journalisticBlock(facts, st?.attributed ?? [], provenance.authorship.sources) : null;
   // Reputational block: snapshot of the counters now; a database failure never blocks the report.
@@ -225,7 +233,9 @@ export async function buildReport(
     }
     if (plan.reputational.run) reputational = reputationalBlock(records, now().toISOString());
   }
+  // Brazilian market block: B3 stocks, Ibovespa and Selic (rule-based, no language model).
+  const brMarket = plan.br_market.run ? await brCheck(brClaims, input.published_at) : null;
   const finished_at = now().toISOString();
-  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational });
+  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket });
   return { report, sha256: sha256Hex(canonicalJson(report)) };
 }

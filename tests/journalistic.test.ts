@@ -23,6 +23,6 @@ test("blocks plan: journalistic always; news with market data; reputational with
   const p = planBlocks({}, { marketClaims: 0, tokens: 0, outlet: "x.com", author: null });
   assert.deepEqual([p.journalistic.run, p.news.run, p.reputational.run], [true, false, true]);
   assert.equal(planBlocks({}, { marketClaims: 0, tokens: 1, outlet: null, author: null }).news.run, true);
-  assert.deepEqual(defaultBlocks("news, journalistic"), { news: true, journalistic: true, reputational: false });
+  assert.deepEqual(defaultBlocks("news, journalistic"), { news: true, br_market: false, journalistic: true, reputational: false });
   assert.deepEqual(defaultBlocks(""), {});
 });
