@@ -74,6 +74,20 @@ interface OnchainTokenInfo {
   };
 }
 
+/**
+ * Normalize a Twitter/X handle. CoinGecko onchain data sometimes stores a
+ * full URL or a "handle/status/123" path instead of the bare handle.
+ */
+export function cleanTwitterHandle(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const s = raw
+    .trim()
+    .replace(/^https?:\/\/(www\.)?(twitter|x)\.com\//i, "")
+    .replace(/^@/, "")
+    .split(/[/?#]/)[0];
+  return /^[A-Za-z0-9_]{1,15}$/.test(s) ? s : null;
+}
+
 const cleanList = (xs: unknown): string[] =>
   Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
 
@@ -88,7 +102,7 @@ export async function resolveToken(contractAddress: string): Promise<ResolvedTok
       coingecko_id: coin.data.id,
       name: coin.data.name ?? null,
       symbol: coin.data.symbol ?? null,
-      official_twitter: coin.data.links?.twitter_screen_name || null,
+      official_twitter: cleanTwitterHandle(coin.data.links?.twitter_screen_name),
       official_websites: cleanList(coin.data.links?.homepage),
       sources: [src(coin)],
     };
@@ -108,7 +122,7 @@ export async function resolveToken(contractAddress: string): Promise<ResolvedTok
     coingecko_id: a.coingecko_coin_id ?? null,
     name: a.name ?? null,
     symbol: a.symbol ?? null,
-    official_twitter: a.twitter_handle || null,
+    official_twitter: cleanTwitterHandle(a.twitter_handle),
     official_websites: cleanList(a.websites),
     sources: [src(info)],
   };
