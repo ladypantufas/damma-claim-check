@@ -11,6 +11,7 @@ import { addressesIn, runProvenance } from "../src/lib/provenance";
 import type { ResolvedToken } from "../src/lib/coingecko/market";
 import { CoinGeckoError } from "../src/lib/coingecko/client";
 
+const noCtx = async () => ({ status: "not_checked" as const, detail: "-", flags: [], model: null });
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 const tok = (official: string | null): ResolvedToken => ({
   contract_address: JUP, kind: "coin", coingecko_id: "jupiter-exchange-solana", name: "Jupiter", symbol: "jup",
@@ -72,7 +73,7 @@ test("runProvenance: steps 1 and 2 without the News block", async () => {
   assert.deepEqual(addressesIn(`Buy ${JUP} now`, [JUP, "bad"]), [JUP]);
   const r = await runProvenance(
     { text: `JUP ${JUP} rose 12% today. I hold JUP.`, author_handle: "@JupiterExchange", article_url: null },
-    { resolve: async () => tok("JupiterExchange"), fetchPage: async () => ({ ok: false, html: "", final_url: null, detail: "No article link was given." }) },
+    { resolve: async () => tok("JupiterExchange"), fetchPage: async () => ({ ok: false, html: "", final_url: null, detail: "No article link was given." }), outOfContext: noCtx },
   );
   assert.equal(r.authorship.author.status, "official_project_account");
   assert.equal(r.authorship.conflict_of_interest.status, "declared");
@@ -82,7 +83,7 @@ test("runProvenance: steps 1 and 2 without the News block", async () => {
 
   const e = await runProvenance(
     { text: `See ${JUP}`, author_handle: "@x", article_url: null },
-    { resolve: async () => { throw new CoinGeckoError("not_found", "/coins", 404, "nf"); }, fetchPage: async () => ({ ok: false, html: "", final_url: null, detail: "-" }) },
+    { resolve: async () => { throw new CoinGeckoError("not_found", "/coins", 404, "nf"); }, fetchPage: async () => ({ ok: false, html: "", final_url: null, detail: "-" }), outOfContext: noCtx },
   );
   assert.equal(e.authorship.author.status, "unknown");
   assert.equal(e.token_errors[0].reason, "Not found on CoinGecko.");
@@ -98,4 +99,12 @@ test("step 2: numbers of the text must be on the page; earlier sources not check
   assert.equal(r.status, "differs_from_source");
   assert.deepEqual(r.numbers_not_found, ["95M"]);
   assert.equal(checkIntegrity("x", { ok: false, html: "", final_url: null, detail: "-" }).earlier_sources.status, "not_checked");
+});
+
+import { readAnswer } from "../src/lib/provenance/context";
+test("out of context: only valid sentence numbers, never more than half", () => {
+  const s = ["a", "b", "c", "d"];
+  assert.deepEqual(readAnswer({ out_of_context: [3, 3, 9, 0, "2"] }, s), [3]);
+  assert.deepEqual(readAnswer({ out_of_context: [1, 2, 3] }, s), []);
+  assert.deepEqual(readAnswer(null, s), []);
 });

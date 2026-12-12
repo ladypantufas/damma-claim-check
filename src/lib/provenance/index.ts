@@ -8,6 +8,7 @@ import { resolveToken, type DataSource, type ResolvedToken } from "../coingecko/
 import { checkAuthor, type AuthorResult } from "./author";
 import { checkByline, type BylineResult } from "./byline";
 import { checkConflictOfInterest, type ConflictResult } from "./disclosures";
+import { checkOutOfContext, type OutOfContextResult } from "./context";
 import { checkIntegrity, type IntegrityResult } from "./integrity";
 import { fetchPublicPage, type PageResult } from "./page";
 import { citedSources, type CitedSource } from "./sources";
@@ -21,7 +22,7 @@ export interface ProvenanceInput {
 }
 
 export interface ProvenanceResult {
-  integrity: IntegrityResult;
+  integrity: IntegrityResult & { out_of_context: OutOfContextResult };
   authorship: {
     author: AuthorResult;
     sources: CitedSource[];
@@ -48,15 +49,16 @@ export function addressesIn(text: string, extra: string[] = []): string[] {
 interface Deps {
   resolve?: (address: string) => Promise<ResolvedToken>;
   fetchPage?: (url: string | null) => Promise<PageResult>;
+  outOfContext?: (text: string) => Promise<OutOfContextResult>;
   now?: () => Date;
 }
 
 export async function runProvenance(input: ProvenanceInput, deps: Deps = {}): Promise<ProvenanceResult> {
-  const { resolve = resolveToken, fetchPage = fetchPublicPage, now = () => new Date() } = deps;
+  const { resolve = resolveToken, fetchPage = fetchPublicPage, outOfContext = checkOutOfContext, now = () => new Date() } = deps;
   const started_at = now().toISOString();
 
   const page = await fetchPage(input.article_url);
-  const integrity = checkIntegrity(input.text, page);
+  const integrity = { ...checkIntegrity(input.text, page), out_of_context: await outOfContext(input.text) };
 
   const resolved: ResolvedToken[] = [];
   const token_errors: ProvenanceResult["token_errors"] = [];
