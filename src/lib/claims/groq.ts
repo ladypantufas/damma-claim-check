@@ -16,13 +16,29 @@ export function groqModel(): string {
 export const groqEnabled = () => process.env.GROQ_FALLBACK?.trim().toLowerCase() !== "off";
 
 export class GroqError extends Error {
-  constructor(public status: number | null, message: string) {
+  constructor(public status: number | null, message: string, public waitMs: number | null = null) {
     super(message);
     this.name = "GroqError";
   }
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Free plan: 8,000 tokens per minute (seen 12/12/2026); one extraction uses about 1,500. */
+const RETRY_WAITS_MS = [10_000, 30_000];
+
+/** Retries on 429 (tokens per minute), waiting what Groq asks for, capped at 30 s. */
 export async function callGroq(text: string): Promise<ValidationResult & { model: string }> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await callGroqOnce(text);
+    } catch (e) {
+      if (!(e instanceof GroqError) || e.status !== 429 || attempt >= RETRY_WAITS_MS.length) throw e;
+      await sleep(Math.min(e.waitMs ?? RETRY_WAITS_MS[attempt], 30_000));
+    }
+  }
+}
+
+async function callGroqOnce(text: string): Promise<ValidationResult & { model: string }> {
   const model = groqModel();
   const headers: Record<string, string> = { "content-type": "application/json" };
   const key = process.env.GROQ_API_KEY;
@@ -43,7 +59,11 @@ export async function callGroq(text: string): Promise<ValidationResult & { model
   } catch (e) {
     throw new GroqError(null, `Could not reach Groq: ${(e as Error).message}`);
   }
-  if (!res.ok) throw new GroqError(res.status, `Groq returned HTTP ${res.status}. ${(await res.text().catch(() => "")).slice(0, 200)}`);
+  if (!res.ok) {
+    const s = Number(res.headers.get("retry-after"));
+    const wait = Number.isFinite(s) && s > 0 ? s * 1000 : null;
+    throw new GroqError(res.status, `Groq returned HTTP ${res.status}. ${(await res.text().catch(() => "")).slice(0, 200)}`, wait);
+  }
   const body = (await res.json().catch(() => null)) as { choices?: { message?: { content?: string } }[] } | null;
   let parsed: unknown;
   try {

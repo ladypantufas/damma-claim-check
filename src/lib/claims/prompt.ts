@@ -17,7 +17,7 @@ Rules:
 8. "claimed_value": a plain number. Expand abbreviations: "$1.2B" = 1200000000, "US$ 3 mi" = 3000000,
    "2,5 bilhões" = 2500000000, "50k" = 50000. Portuguese uses comma as decimal separator ("0,45" = 0.45).
    A fall ("caiu 20%", "dropped 20%") is a negative price_change_pct (-20).
-9. Only claims in US dollars. Skip values in other currencies (for example R$ or EUR).
+9. Only claims in US dollars. Skip values in other currencies (for example R$ or EUR). A percentage change is not a currency value: keep it even when the same sentence has a price in another currency.
 10. "qualifier": how the text states the number.
     "at_least" for "over", "more than", "above", "tops", "clears $1", "mais de", "acima de".
     "at_most" for "under", "less than", "below", "up to", "menos de", "abaixo de".

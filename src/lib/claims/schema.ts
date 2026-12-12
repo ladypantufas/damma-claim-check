@@ -170,6 +170,9 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
       result.warnings.push(`${id}: contract_address not found in text, set to null`);
       contract = null;
     }
+    // Some models put the address in token_mention only (Groq, 12/12/2026). Same check: it must be in the text.
+    const mention = strOrNull(item.token_mention);
+    if (!contract && mention && SOLANA_ADDRESS.test(mention) && sourceText.includes(mention)) contract = mention;
     let tokenMention = strOrNull(item.token_mention);
     if (tokenMention && !text.includes(normalizeForMatch(tokenMention.replace(/^\$/, "")))) {
       result.warnings.push(`${id}: token_mention not found in text, set to null`);

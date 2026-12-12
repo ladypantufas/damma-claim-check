@@ -69,8 +69,9 @@ async function callWithFallback(text: string, model: string): Promise<Extraction
     try {
       const r = await callGroq(text);
       return { ...r, extracted_at: new Date().toISOString(), cache_hit: false, fallback_reason: `${model}: ${e.message}` };
-    } catch {
-      throw e; // the person sees the main model's error
+    } catch (g) {
+      // The person sees both errors, so a Groq problem is not hidden behind Gemini's.
+      throw new ExtractionError(e.kind, `${e.message} Fallback also failed: ${(g as Error).message.slice(0, 160)}`);
     }
   }
 }
