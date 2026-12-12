@@ -8,6 +8,7 @@ import { resolveToken, type DataSource, type ResolvedToken } from "../coingecko/
 import { checkAuthor, type AuthorResult } from "./author";
 import { checkByline, type BylineResult } from "./byline";
 import { checkConflictOfInterest, type ConflictResult } from "./disclosures";
+import { checkStatements, type StatementsResult } from "./statements";
 import { checkOutOfContext, type OutOfContextResult } from "./context";
 import { checkIntegrity, type IntegrityResult } from "./integrity";
 import { fetchPublicPage, type PageResult } from "./page";
@@ -28,6 +29,8 @@ export interface ProvenanceResult {
     sources: CitedSource[];
     conflict_of_interest: ConflictResult;
     byline: BylineResult;
+    /** People and organizations quoted in the text, and opinions on any subject. */
+    statements: StatementsResult;
   };
   tokens: { contract_address: string; name: string | null; symbol: string | null; coingecko_id: string | null }[];
   /** Tokens that could not be looked up, with the reason. */
@@ -50,11 +53,12 @@ interface Deps {
   resolve?: (address: string) => Promise<ResolvedToken>;
   fetchPage?: (url: string | null) => Promise<PageResult>;
   outOfContext?: (text: string) => Promise<OutOfContextResult>;
+  statements?: (text: string) => Promise<StatementsResult>;
   now?: () => Date;
 }
 
 export async function runProvenance(input: ProvenanceInput, deps: Deps = {}): Promise<ProvenanceResult> {
-  const { resolve = resolveToken, fetchPage = fetchPublicPage, outOfContext = checkOutOfContext, now = () => new Date() } = deps;
+  const { resolve = resolveToken, fetchPage = fetchPublicPage, outOfContext = checkOutOfContext, statements = checkStatements, now = () => new Date() } = deps;
   const started_at = now().toISOString();
 
   const page = await fetchPage(input.article_url);
@@ -88,6 +92,7 @@ export async function runProvenance(input: ProvenanceInput, deps: Deps = {}): Pr
       sources,
       conflict_of_interest: checkConflictOfInterest(input.text, true, integrity.out_of_context.flags.map((f) => f.quote)),
       byline: checkByline(page, input.article_url),
+      statements: await statements(input.text),
     },
     tokens: resolved.map((t) => ({ contract_address: t.contract_address, name: t.name, symbol: t.symbol, coingecko_id: t.coingecko_id })),
     token_errors,

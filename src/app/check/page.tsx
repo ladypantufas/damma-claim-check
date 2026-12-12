@@ -122,7 +122,7 @@ export default function CheckPage() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={6}
-            maxLength={8000}
+            maxLength={15000}
             placeholder="Paste the text here"
             className="w-full rounded-lg border border-line p-3"
           />

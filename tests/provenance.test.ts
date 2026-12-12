@@ -12,6 +12,7 @@ import type { ResolvedToken } from "../src/lib/coingecko/market";
 import { CoinGeckoError } from "../src/lib/coingecko/client";
 
 const noCtx = async () => ({ status: "not_checked" as const, detail: "-", flags: [], model: null });
+const noStm = async () => ({ status: "not_checked" as const, detail: "-", attributed: [], opinions: [], model: null });
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 const tok = (official: string | null): ResolvedToken => ({
   contract_address: JUP, kind: "coin", coingecko_id: "jupiter-exchange-solana", name: "Jupiter", symbol: "jup",
@@ -73,7 +74,7 @@ test("runProvenance: steps 1 and 2 without the News block", async () => {
   assert.deepEqual(addressesIn(`Buy ${JUP} now`, [JUP, "bad"]), [JUP]);
   const r = await runProvenance(
     { text: `JUP ${JUP} rose 12% today. I hold JUP.`, author_handle: "@JupiterExchange", article_url: null },
-    { resolve: async () => tok("JupiterExchange"), fetchPage: async () => ({ ok: false, html: "", final_url: null, detail: "No article link was given." }), outOfContext: noCtx },
+    { resolve: async () => tok("JupiterExchange"), fetchPage: async () => ({ ok: false, html: "", final_url: null, detail: "No article link was given." }), outOfContext: noCtx, statements: noStm },
   );
   assert.equal(r.authorship.author.status, "official_project_account");
   assert.equal(r.authorship.conflict_of_interest.status, "declared");
@@ -83,7 +84,7 @@ test("runProvenance: steps 1 and 2 without the News block", async () => {
 
   const e = await runProvenance(
     { text: `See ${JUP}`, author_handle: "@x", article_url: null },
-    { resolve: async () => { throw new CoinGeckoError("not_found", "/coins", 404, "nf"); }, fetchPage: async () => ({ ok: false, html: "", final_url: null, detail: "-" }), outOfContext: noCtx },
+    { resolve: async () => { throw new CoinGeckoError("not_found", "/coins", 404, "nf"); }, fetchPage: async () => ({ ok: false, html: "", final_url: null, detail: "-" }), outOfContext: noCtx, statements: noStm },
   );
   assert.equal(e.authorship.author.status, "unknown");
   assert.equal(e.token_errors[0].reason, "Not found on CoinGecko.");
@@ -115,4 +116,18 @@ test("AU5 skips sentences flagged as out of context (site ads)", () => {
   const r = checkConflictOfInterest(t, true, ["Sponsored: Get a VPN now."]);
   assert.equal(r.status, "not_declared");
   assert.match(r.criterion, /not counted/);
+});
+
+import { readStatements } from "../src/lib/provenance/statements";
+test("statements: names and roles must be in the sentence; insider needs a supporting role", () => {
+  const s = ["“O caso muda o jogo”, disse Rebecca Arcesati, gerente de projetos do Instituto.", "A ASML declarou estar preocupada.", "Segundo João Silva, sócio da empresa, as vendas caíram.", "Invented."];
+  const r = readStatements({ attributed: [
+    { n: 1, speaker: "Rebecca Arcesati", role: "gerente de projetos do Instituto", speaker_is_company_insider: true },
+    { n: 2, speaker: "ASML", role: null, speaker_is_company_insider: true },
+    { n: 3, speaker: "João Silva", role: "sócio da empresa", speaker_is_company_insider: true },
+    { n: 4, speaker: "Someone", role: null, speaker_is_company_insider: false },
+    { n: 9, speaker: "X", role: null },
+  ], opinions: [1, 1, 7] }, s);
+  assert.deepEqual(r.attributed.map((a) => [a.speaker, a.interested_source]), [["Rebecca Arcesati", false], ["ASML", true], ["João Silva", true]]);
+  assert.deepEqual(r.opinions, [s[0]]);
 });

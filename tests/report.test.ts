@@ -25,6 +25,7 @@ const provenance: ProvenanceResult = {
     author: { handle: null, status: "unknown", criterion: "No author handle was given.", official_handles: [] },
     sources: [], conflict_of_interest: { status: "not_declared", criterion: "-", disclosures: [] },
     byline: { status: "not_checked", detail: "-", structured_data_author: null, meta_author: null, url: null },
+    statements: { status: "checked", detail: "-", attributed: [], opinions: ["JUP will 10x", "Best project ever."], model: "m" },
   },
   tokens: [], token_errors: [], data_sources: [], started_at: "2026-12-12T00:00:00.000Z", finished_at: "2026-12-12T00:00:01.000Z",
 };
@@ -40,6 +41,7 @@ test("report: steps in order, edits in review recorded, hash matches canonical J
   assert.equal(r.report.summary.confirmed, 1);
   assert.equal(r.report.summary.flags, 1);
   assert.equal(r.report.steps.step4_news_block.not_checkable[0].reason, "opinion_or_prediction");
+  assert.deepEqual(r.report.steps.step4_news_block.not_checkable.map((n) => n.quote), ["JUP will 10x", "Best project ever."]); // merged, no duplicate
   assert.equal(r.sha256, sha256Hex(canonicalJson(JSON.parse(JSON.stringify(r.report)))));
   assert.match(r.report.disclaimer, /Not investment advice/);
 });

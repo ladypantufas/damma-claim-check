@@ -6,7 +6,7 @@
 
 import { runProvenance } from "@/lib/provenance";
 
-const MAX_CHARS = 8000;
+const MAX_CHARS = 15000; // long articles (real case 12/12/2026: 8,591 characters)
 const str = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : null);
 
 export async function POST(request: Request) {

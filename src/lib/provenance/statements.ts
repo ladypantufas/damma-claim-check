@@ -1,0 +1,108 @@
+// Step 3 of the DAMMA method: who is quoted in the text, and which sentences are
+// opinions or predictions (any subject, not only markets). One small model call;
+// the text is split into numbered sentences and the model answers numbers and
+// names only. Every name and role must be written in that sentence, or it is dropped.
+// Model: Groq openai/gpt-oss-120b (free plan). gpt-oss-20b refused this task on a real
+// article (12/12/2026). Approved by the team 12/12/2026.
+
+import { cacheGet, cacheKey, cacheSet } from "../claims/cache";
+import { splitSentences } from "./context";
+
+export const statementsModel = () => process.env.GROQ_STATEMENTS_MODEL?.trim() || "openai/gpt-oss-120b";
+
+export interface AttributedStatement {
+  quote: string;
+  speaker: string;
+  role: string | null;
+  /**
+   * "interested_source": the speaker is a partner, founder, executive or spokesperson of a
+   * company the text is about, or the company itself. Like a conflict of interest: a
+   * description of who speaks, never a judgment of the person.
+   */
+  interested_source: boolean;
+}
+
+export interface StatementsResult {
+  status: "checked" | "not_checked";
+  detail: string;
+  attributed: AttributedStatement[];
+  opinions: string[];
+  model: string | null;
+}
+
+const URL = "https://api.groq.com/openai/v1/chat/completions";
+const INTERESTED_ROLE =
+  /\b(ceo|cfo|cto|coo|founder|co-?founder|partner|executive|director of the company|spokes(?:person|man|woman)|owner|chair(?:man|woman)?|president of the company|s[oó]ci[oa]|fundador[a]?|cofundador[a]?|executiv[oa]|porta-voz|dono|dona|diretor[a]? da empresa|presidente da empresa)\b/i;
+
+export function buildStatementsPrompt(sentences: string[]): string {
+  return `Below are the numbered sentences of one news text or post.
+1. "attributed": sentences that report what a named person or organization said, stated or declared
+   ("said X", "according to X", "X declared", "disse X", "afirmou X", "segundo X"). For each: the sentence
+   number, "speaker" (the name exactly as written), "role" (the role or title exactly as written, or null),
+   and "speaker_is_company_insider": true only if the speaker is a partner, founder, executive, employee or
+   spokesperson of a company the text is about, or is that company itself.
+2. "opinions": numbers of sentences that are opinions, predictions or judgments (by anyone), not facts.
+Answer only with JSON: {"attributed": [{"n": 1, "speaker": "...", "role": "...", "speaker_is_company_insider": false}], "opinions": [2]}.
+
+${sentences.map((s, i) => `${i + 1}. ${s}`).join("\n")}`;
+}
+
+/** Keep only entries whose sentence exists and whose speaker (and role) are written in it. */
+export function readStatements(raw: unknown, sentences: string[]): Pick<StatementsResult, "attributed" | "opinions"> {
+  const o = (raw ?? {}) as { attributed?: unknown; opinions?: unknown };
+  const valid = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= sentences.length;
+  const attributed: AttributedStatement[] = [];
+  for (const a of Array.isArray(o.attributed) ? o.attributed : []) {
+    const x = a as { n?: unknown; speaker?: unknown; role?: unknown; speaker_is_company_insider?: unknown };
+    if (!valid(x.n) || typeof x.speaker !== "string" || !x.speaker.trim()) continue;
+    const quote = sentences[x.n - 1];
+    const speaker = x.speaker.trim();
+    if (!quote.toLowerCase().includes(speaker.toLowerCase())) continue; // name must be in the sentence
+    const role = typeof x.role === "string" && x.role.trim() && quote.toLowerCase().includes(x.role.trim().toLowerCase()) ? x.role.trim() : null;
+    // Insider only when the model says so AND the written role supports it, or the speaker is the company itself (no role, no person words).
+    const insider = x.speaker_is_company_insider === true && (role ? INTERESTED_ROLE.test(role) : !/\s/.test(speaker) || /^(a|o|the)\s/i.test(speaker));
+    if (!attributed.some((s) => s.quote === quote && s.speaker === speaker)) attributed.push({ quote, speaker, role, interested_source: insider });
+  }
+  const opinions = [...new Set((Array.isArray(o.opinions) ? o.opinions : []).filter(valid))].sort((a, b) => a - b).map((n) => sentences[n - 1]);
+  return { attributed, opinions };
+}
+
+export async function checkStatements(text: string): Promise<StatementsResult> {
+  const sentences = splitSentences(text);
+  const model = statementsModel();
+  if (sentences.length === 0) return { status: "not_checked", detail: "Empty text.", attributed: [], opinions: [], model: null };
+  const key = cacheKey({ model, promptVersion: "stm-" + buildStatementsPrompt([]).length, text });
+  const cached = await cacheGet<StatementsResult>(key);
+  if (cached) return cached;
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (process.env.GROQ_API_KEY) headers.authorization = `Bearer ${process.env.GROQ_API_KEY}`;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(URL, {
+        method: "POST",
+        headers,
+        signal: AbortSignal.timeout(60_000),
+        body: JSON.stringify({ model, temperature: 0, max_completion_tokens: 8000, messages: [{ role: "user", content: buildStatementsPrompt(sentences) }], response_format: { type: "json_object" } }),
+      });
+      if (res.status === 429 && attempt < 2) {
+        // Free plan: 8,000 tokens per minute; a long article uses about 6,000 here.
+        await new Promise((r) => setTimeout(r, Math.min(Number(res.headers.get("retry-after")) * 1000 || 20_000, 60_000)));
+        continue;
+      }
+      if (!res.ok) return { status: "not_checked", detail: `Model returned HTTP ${res.status}.`, attributed: [], opinions: [], model };
+      const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+      const r = readStatements(JSON.parse(body.choices?.[0]?.message?.content ?? "{}"), sentences);
+      const result: StatementsResult = {
+        status: "checked",
+        detail: `${r.attributed.length} statement(s) attributed to people or organizations; ${r.attributed.filter((a) => a.interested_source).length} from an interested source.`,
+        ...r,
+        model: `groq:${model}`,
+      };
+      await cacheSet(key, result);
+      return result;
+    } catch (e) {
+      return { status: "not_checked", detail: `Model call failed (${(e as Error).name}).`, attributed: [], opinions: [], model };
+    }
+  }
+  return { status: "not_checked", detail: "Model rate limit.", attributed: [], opinions: [], model };
+}

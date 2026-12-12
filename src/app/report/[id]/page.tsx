@@ -153,6 +153,17 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             </li>
             {s3.conflict_of_interest.disclosures.map((d) => <li key={d.quote} className="pl-4 italic">{d.kind.replaceAll("_", " ")}: &ldquo;{d.quote}&rdquo;</li>)}
             <li><Status s={s3.byline.status} /> Byline. {s3.byline.detail}</li>
+            <li>
+              <Status s={s3.people_and_organizations_quoted?.status ?? "not_checked"} /> People and organizations quoted:{" "}
+              {s3.people_and_organizations_quoted?.detail ?? "not checked"}
+            </li>
+            {(s3.people_and_organizations_quoted?.attributed ?? []).map((a) => (
+              <li key={a.quote + a.speaker} className="pl-4">
+                <span className="font-medium">{a.speaker}</span>
+                {a.role ? ` (${a.role})` : ""}
+                {a.interested_source && <span className="ml-2"><Status s="interested_source" /></span>}: <span className="italic">&ldquo;{a.quote}&rdquo;</span>
+              </li>
+            ))}
             <li>Links in the text: {s3.sources.length === 0 ? "none" : ""}</li>
             {s3.sources.map((x) => <li key={x.ref} className="pl-4"><Status s={x.type} /> {x.ref} ({x.criterion})</li>)}
           </ul>

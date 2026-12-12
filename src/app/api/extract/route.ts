@@ -3,7 +3,7 @@
 
 import { extractClaims, ExtractionError } from "@/lib/claims/gemini";
 
-const MAX_CHARS = 8000;
+const MAX_CHARS = 15000; // long articles (real case 12/12/2026: 8,591 characters)
 const STATUS = { auth: 502, rate_limited: 429, network: 502, bad_response: 502 } as const;
 
 export async function POST(request: Request) {
