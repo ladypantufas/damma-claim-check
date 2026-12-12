@@ -6,7 +6,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { loadReport } from "@/lib/report/store";
+import { loadReport, outletOf } from "@/lib/report/store";
+import { trackRecord, trackRecordText, type TrackRecord } from "@/lib/report/track-record";
 import type { StoredReport } from "@/lib/report/build";
 
 type Report = StoredReport["report"];
@@ -142,6 +143,11 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const h = headline(s);
   const notes = keepInMind(r);
   const notChecked = r.steps.step4_news_block.not_checkable;
+  const outlet = outletOf(r.input.article_url ?? null);
+  const history: (TrackRecord | null)[] = await Promise.all([
+    outlet ? trackRecord("outlet", outlet, r.report_id) : null,
+    r.input.author_handle ? trackRecord("author", r.input.author_handle, r.report_id) : null,
+  ]).catch(() => []);
 
   return (
     <div className="flex flex-1 flex-col">
@@ -249,6 +255,9 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
                 {a.role ? ` (${a.role})` : ""}
                 {a.interested_source && <span className="ml-2"><Status s="interested_source" /></span>}: <span className="italic">&ldquo;{a.quote}&rdquo;</span>
               </li>
+            ))}
+            {history.filter((t): t is TrackRecord => t !== null).map((t) => (
+              <li key={t.kind}>Track record ({t.kind}): {trackRecordText(t)}</li>
             ))}
             <li>Links in the text: {s3.sources.length === 0 ? "none" : ""}</li>
             {s3.sources.map((x) => <li key={x.ref} className="pl-4"><Status s={x.type} /> {x.ref} ({x.criterion})</li>)}

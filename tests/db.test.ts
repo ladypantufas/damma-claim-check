@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findReportByInput, inputHash, loadReport, outletOf, saveReport } from "../src/lib/report/store";
 import { getDb } from "../src/lib/db";
+import { trackRecord, trackRecordText } from "../src/lib/report/track-record";
 
 const input = { text: "JUP  rose 12%", author_handle: "@X", published_at: "2026-12-11T00:00:00Z", article_url: "https://www.example.com/a" };
 const claim = { id: "c1", quote: "JUP rose 12%", token_mention: "JUP", contract_address: null, metric: "price_change_pct" as const, claimed_value: 12, qualifier: "exact" as const, unit: "percent" as const, period: "24h", claim_time: null, found_by: ["A"] };
@@ -24,4 +25,16 @@ test("save, load, and reuse by input; outlet is the domain", async () => {
   const rows = await db.all<{ outlet: string; verdict: string }>("SELECT r.outlet, c.verdict FROM reports r JOIN claims c USING (report_id)");
   assert.deepEqual(rows.map((r) => ({ ...r })), [{ outlet: "example.com", verdict: "confirmed" }]);
   assert.equal(outletOf("not a url"), null);
+});
+
+test("track record counts earlier reports per outlet and author, excluding the current one", async () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const outlet = await trackRecord("outlet", "example.com", "00000000-0000-4000-8000-000000000099");
+  assert.equal(outlet.earlier_reports, 1);
+  assert.equal(outlet.claims_checked, 1);
+  assert.deepEqual({ ...outlet.verdicts }, { confirmed: 1 });
+  assert.match(trackRecordText(outlet), /1 confirmed.*not a rating/);
+  const self = await trackRecord("author", "@X", id); // the report itself does not count
+  assert.equal(self.earlier_reports, 0);
+  assert.match(trackRecordText(self), /^No earlier reports/);
 });
