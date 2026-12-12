@@ -1,4 +1,4 @@
-// Steps 1 and 2 of the DAMMA method (integrity, sources and authors).
+// Steps 2 and 3 of the DAMMA method (alterations; sources and authors).
 // They run before the News block and never depend on its verdicts. The only
 // input shared with it is the token's contract address, taken from the text
 // or added by the person, to know the project's official accounts.

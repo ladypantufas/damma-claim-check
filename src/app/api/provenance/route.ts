@@ -1,6 +1,7 @@
 // POST /api/provenance  { "text": "...", "author_handle": "@..." | null, "article_url": "https://..." | null,
 //                         "contract_addresses": ["..."] }
-// Steps 1 and 2 of the DAMMA method: integrity (simple version) and sources and authors.
+// Steps 2 and 3 of the DAMMA method: alterations (simple version) and sources and authors.
+// Step 2 flags for unsupported conclusions and out-of-context passages come from /api/extract.
 // Runs before the News block and does not call the language model.
 
 import { runProvenance } from "@/lib/provenance";

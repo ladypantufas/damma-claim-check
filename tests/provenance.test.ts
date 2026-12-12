@@ -91,3 +91,11 @@ test("runProvenance: steps 1 and 2 without the News block", async () => {
 test("author: invalid handle is reported as such", () => {
   assert.equal(checkAuthor("@this_handle_is_too_long", []).criterion, "The author handle given is not a valid X/Twitter handle.");
 });
+
+test("step 2: numbers of the text must be on the page; earlier sources not checked", () => {
+  const html = "<p>JUP rose 12% in the last 24 hours.</p>";
+  const r = compareWithPage("JUP rose 12% in the last 24 hours. Volume hit $95M.", html);
+  assert.equal(r.status, "differs_from_source");
+  assert.deepEqual(r.numbers_not_found, ["95M"]);
+  assert.equal(checkIntegrity("x", { ok: false, html: "", final_url: null, detail: "-" }).earlier_sources.status, "not_checked");
+});

@@ -46,10 +46,23 @@ export interface NotCheckable {
   reason: NotCheckableReason;
 }
 
+/**
+ * Step 2 flags (guide 5.1), marked in the same model call as the claims:
+ * a conclusion stated as fact with no supporting data in the text, or a
+ * passage that may not belong to the text's context. Always "possible", never proof.
+ */
+export const CONTEXT_FLAG_REASONS = ["unsupported_conclusion", "possibly_out_of_context"] as const;
+export type ContextFlagReason = (typeof CONTEXT_FLAG_REASONS)[number];
+export interface ContextFlag {
+  quote: string;
+  reason: ContextFlagReason;
+}
+
 export interface ValidationResult {
   claims: Claim[];
   /** Missing in extractions saved before this field existed. */
   not_checkable?: NotCheckable[];
+  context_flags?: ContextFlag[];
   rejected: RejectedClaim[];
   /** Fields that were set to null because they were not found in the text. */
   warnings: string[];
@@ -97,8 +110,16 @@ export const CLAIMS_JSON_SCHEMA = {
         required: ["quote", "reason"],
       },
     },
+    context_flags: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { quote: { type: "string" }, reason: { type: "string", enum: [...CONTEXT_FLAG_REASONS] } },
+        required: ["quote", "reason"],
+      },
+    },
   },
-  required: ["claims", "not_checkable"],
+  required: ["claims", "not_checkable", "context_flags"],
 } as const;
 
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -224,26 +245,33 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
       claim_time: claimTime,
     });
   }
-  result.not_checkable = notCheckable(raw.not_checkable, text, result);
+  result.not_checkable = quoted(raw.not_checkable, NOT_CHECKABLE_REASONS, text, "not_checkable", result);
+  result.context_flags = quoted(raw.context_flags, CONTEXT_FLAG_REASONS, text, "context_flag", result);
   return result;
 }
 
 /** Keep only items whose quote is really in the text and whose reason is known. Duplicates are dropped. */
-function notCheckable(raw: unknown, normalizedText: string, result: ValidationResult): NotCheckable[] {
+function quoted<R extends string>(
+  raw: unknown,
+  reasons: readonly R[],
+  normalizedText: string,
+  label: string,
+  result: ValidationResult,
+): { quote: string; reason: R }[] {
   if (!Array.isArray(raw)) return [];
-  const out: NotCheckable[] = [];
+  const out: { quote: string; reason: R }[] = [];
   for (const item of raw) {
     const quote = isObj(item) ? strOrNull(item.quote) : null;
     const reason = isObj(item) ? item.reason : null;
-    if (!quote || !NOT_CHECKABLE_REASONS.includes(reason as NotCheckableReason)) {
-      result.rejected.push({ raw: item, reason: "not_checkable_invalid" });
+    if (!quote || !reasons.includes(reason as R)) {
+      result.rejected.push({ raw: item, reason: `${label}_invalid` });
       continue;
     }
     if (!normalizedText.includes(normalizeForMatch(quote))) {
-      result.rejected.push({ raw: item, reason: "not_checkable_quote_not_in_text" });
+      result.rejected.push({ raw: item, reason: `${label}_quote_not_in_text` });
       continue;
     }
-    if (!out.some((o) => o.quote === quote)) out.push({ quote, reason: reason as NotCheckableReason });
+    if (!out.some((o) => o.quote === quote)) out.push({ quote, reason: reason as R });
   }
   return out;
 }

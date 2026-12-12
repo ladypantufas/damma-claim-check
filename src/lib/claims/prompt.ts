@@ -31,6 +31,11 @@ Rules:
     "reason": "opinion_or_prediction" for opinions, predictions, targets and judgments ("will go 10x",
     "best project this cycle", "vai explodir"); "non_numeric_fact" for facts without a market number
     ("listed on Binance", "partnership with Visa announced", "o time lançou a v2"). Empty list if none.
+16. "context_flags": sentences to flag, copied exactly in "quote". Empty list if none.
+    "reason": "unsupported_conclusion" when the text states a conclusion or a cause as a fact and the text
+    itself gives no data that supports it ("this proves JUP is dead", "the drop was caused by the hack",
+    "isso confirma que o projeto acabou"). "possibly_out_of_context" when a sentence does not relate to
+    the rest of the text, as if it came from another context. Flag only clear cases.
 
 Text:
 """

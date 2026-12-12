@@ -95,3 +95,13 @@ test("not_checkable keeps the reason and drops quotes not in the text", () => {
   ]);
   assert.equal(r.rejected.length, 2);
 });
+
+test("context flags keep only quotes in the text", () => {
+  const t = "JUP fell 10%. This proves Jupiter is finished. My cat likes tuna.";
+  const r = validateClaims({ claims: [], not_checkable: [], context_flags: [
+    { quote: "This proves Jupiter is finished.", reason: "unsupported_conclusion" },
+    { quote: "My cat likes tuna.", reason: "possibly_out_of_context" },
+    { quote: "Invented.", reason: "unsupported_conclusion" },
+  ] }, t);
+  assert.deepEqual(r.context_flags?.map((f) => f.reason), ["unsupported_conclusion", "possibly_out_of_context"]);
+});
