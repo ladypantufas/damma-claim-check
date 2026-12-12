@@ -3,6 +3,8 @@
 
 import { buildExtractionPrompt } from "./prompt";
 import { CLAIMS_JSON_SCHEMA, validateClaims, type ValidationResult } from "./schema";
+import { cacheGet, cacheKey, cacheSet } from "./cache";
+import { createHash } from "node:crypto";
 
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -19,6 +21,37 @@ export class ExtractionError extends Error {
 export interface Extraction extends ValidationResult {
   model: string;
   extracted_at: string;
+  /** true when this result came from the cache and the model was not called again. */
+  cache_hit: boolean;
+}
+
+/** Changes whenever the prompt text changes, so old cached results are not reused. */
+const PROMPT_VERSION = createHash("sha256").update(buildExtractionPrompt("")).digest("hex").slice(0, 12);
+
+/** Identical requests running at the same time share one model call. */
+const inFlight = new Map<string, Promise<Extraction>>();
+
+/**
+ * Extract claims, using the cache first. `fresh: true` skips reading the cache
+ * (used by the test runner to measure the model itself).
+ */
+export async function extractClaims(text: string, { fresh = false }: { fresh?: boolean } = {}): Promise<Extraction> {
+  const model = geminiModel();
+  const key = cacheKey({ model, promptVersion: PROMPT_VERSION, text });
+  if (!fresh) {
+    const cached = await cacheGet<Extraction>(key);
+    if (cached) return { ...cached, cache_hit: true };
+    const pending = inFlight.get(key);
+    if (pending) return pending;
+  }
+  const call = callModel(text, model)
+    .then(async (result) => {
+      await cacheSet(key, result);
+      return result;
+    })
+    .finally(() => inFlight.delete(key));
+  inFlight.set(key, call);
+  return call;
 }
 
 export function geminiModel(): string {
@@ -29,8 +62,7 @@ interface GenerateResponse {
   candidates?: { content?: { parts?: { text?: string }[] } }[];
 }
 
-export async function extractClaims(text: string): Promise<Extraction> {
-  const model = geminiModel();
+async function callModel(text: string, model: string): Promise<Extraction> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   const key = process.env.GEMINI_API_KEY;
   if (key) headers["x-goog-api-key"] = key;
@@ -70,5 +102,5 @@ export async function extractClaims(text: string): Promise<Extraction> {
   } catch {
     throw new ExtractionError("bad_response", "Language model did not return valid JSON.");
   }
-  return { ...validateClaims(parsed, text), model, extracted_at: new Date().toISOString() };
+  return { ...validateClaims(parsed, text), model, extracted_at: new Date().toISOString(), cache_hit: false };
 }

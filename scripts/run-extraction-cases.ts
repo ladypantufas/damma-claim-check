@@ -26,7 +26,7 @@ async function main() {
   const results = [];
   let passed = 0;
   for (const c of cases) {
-    const out = await extractClaims(c.text);
+    const out = await extractClaims(c.text, { fresh: true });
     const problems: string[] = [];
     if (out.claims.length !== c.expected.length) problems.push(`expected ${c.expected.length} claims, got ${out.claims.length}`);
     for (const exp of c.expected) {
