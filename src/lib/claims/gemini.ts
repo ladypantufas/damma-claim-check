@@ -63,7 +63,7 @@ interface GenerateResponse {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Waits before each new try after a 429 (rate limit). Two retries, then the error goes to the person. */
+/** Waits before each new try after a 429 or 503. Two retries, then the error goes to the person. */
 const RETRY_WAITS_MS = [3_000, 10_000];
 
 /** Seconds from a Retry-After header, or null. Capped so one request never hangs for long. */
@@ -117,7 +117,16 @@ async function callModelOnce(text: string, model: string): Promise<Extraction> {
   }
 
   if (res.status === 401 || res.status === 403) throw new ExtractionError("auth", "Language model API key missing or not allowed.");
-  if (res.status === 429) throw new RateLimited(retryAfterMs(res));
+  // 429 (rate limit) and 503 ("high demand", seen 12/12/2026) are temporary: try again.
+  if (res.status === 429) {
+    // Daily quota (free tier: 20 requests per day per model, seen 12/12/2026): retrying will not help.
+    const body = await res.text().catch(() => "");
+    if (/PerDay/i.test(body)) {
+      throw new ExtractionError("rate_limited", "Language model daily quota reached. It resets within 24 hours, or the plan must be upgraded.");
+    }
+    throw new RateLimited(retryAfterMs(res));
+  }
+  if (res.status === 503) throw new RateLimited(retryAfterMs(res));
   if (!res.ok) {
     const detail = (await res.text().catch(() => "")).slice(0, 300);
     throw new ExtractionError("bad_response", `Language model returned HTTP ${res.status}. ${detail}`);

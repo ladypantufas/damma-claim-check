@@ -30,3 +30,27 @@ test("429 three times: rate_limited error reaches the caller", async () => {
     globalThis.fetch = orig;
   }
 });
+
+test("503 high demand then 200: retried", async () => {
+  let calls = 0;
+  const orig = globalThis.fetch;
+  globalThis.fetch = (async () => (++calls === 1 ? new Response("{}", { status: 503, headers: { "retry-after": "0.01" } }) : r200())) as typeof fetch;
+  try {
+    await extractClaims(`retry 503 ${Date.now()}`, { fresh: true });
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
+test("daily quota 429: no retry, clear message", async () => {
+  let calls = 0;
+  const orig = globalThis.fetch;
+  globalThis.fetch = (async () => (calls++, new Response(JSON.stringify({ error: { details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }] } }), { status: 429 }))) as typeof fetch;
+  try {
+    await assert.rejects(extractClaims(`daily ${Date.now()}`, { fresh: true }), (e) => e instanceof ExtractionError && /daily quota/.test(e.message));
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});

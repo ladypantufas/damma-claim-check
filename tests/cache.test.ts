@@ -19,7 +19,7 @@ let failNext = false;
 globalThis.fetch = (async () => {
   calls++;
   await new Promise((r) => setTimeout(r, 10));
-  if (failNext) { failNext = false; return new Response("busy", { status: 503 }); }
+  if (failNext) { failNext = false; return new Response("broken", { status: 500 }); }
   return Response.json({ candidates: [{ content: { parts: [{ text: MODEL_JSON }] } }] });
 }) as typeof fetch;
 
