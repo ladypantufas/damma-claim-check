@@ -47,7 +47,9 @@ export function buildStatementsPrompt(sentences: string[]): string {
   return `Below are the numbered sentences of one news text or post.
 1. "attributed": sentences that report what a named person or organization said, stated or declared
    ("said X", "according to X", "X declared", "disse X", "afirmou X", "segundo X"). Only real people or real
-   organizations: never a fictional character, a chatbot persona or an AI character. For each: the sentence
+   organizations: never a fictional character, a chatbot persona or an AI character. An unnamed spokesperson or
+   representative of a named organization counts ("um porta-voz da Empresa X afirma"): speaker = those words as
+   written, for example "porta-voz da Empresa X". For each: the sentence
    number, "speaker" (the name exactly as written), "role" (the role or title exactly as written in that
    sentence, before or after the name, for example "diretora do Programa X" or "professora de Direito"; or null),
    and "speaker_is_company_insider": true only if the speaker is a partner, founder, executive, employee or
@@ -77,8 +79,15 @@ export function readStatements(raw: unknown, sentences: string[]): Pick<Statemen
     const x = a as { n?: unknown; speaker?: unknown; role?: unknown; speaker_is_company_insider?: unknown };
     if (!valid(x.n) || typeof x.speaker !== "string" || !x.speaker.trim()) continue;
     const quote = sentences[x.n - 1];
-    const speaker = x.speaker.trim();
-    if (!quote.toLowerCase().includes(speaker.toLowerCase())) continue; // name must be in the sentence
+    let speaker = x.speaker.trim();
+    if (!quote.toLowerCase().includes(speaker.toLowerCase())) {
+      // The model often writes the full name when the sentence has only the surname ("segundo Schroeder").
+      // Keep it with the name as written in the sentence; the role is reused below (fix 12/12/2026).
+      const last = speaker.split(/\s+/).pop()!;
+      const esc = last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (last.length < 3 || !new RegExp(`(?<!\\p{L})${esc}(?!\\p{L})`, "iu").test(quote)) continue; // name must be in the sentence
+      speaker = last;
+    }
     const role = typeof x.role === "string" && x.role.trim() && quote.toLowerCase().includes(x.role.trim().toLowerCase()) ? x.role.trim() : null;
     // Insider only when the model says so AND the written role supports it, or the speaker is the company itself (no role, no person words).
     const insider = x.speaker_is_company_insider === true && (role ? INTERESTED_ROLE.test(role) : !/\s/.test(speaker) || /^(a|o|the)\s/i.test(speaker));

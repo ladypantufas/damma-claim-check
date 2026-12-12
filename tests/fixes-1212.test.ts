@@ -30,3 +30,25 @@ test("a role written once is reused for the same speaker's other statements", ()
   const r = readStatements({ attributed: [{ n: 1, speaker: "Calli Schroeder", role: "diretora do Programa Y" }, { n: 2, speaker: "Schroeder", role: null }] }, s);
   assert.deepEqual(r.attributed.map((a) => a.role), ["diretora do Programa Y", "diretora do Programa Y"]);
 });
+
+test("statements: full name from the model kept when the sentence has only the surname; unnamed spokesperson kept", () => {
+  const sentences = [
+    "\"X\", explica Calli Schroeder, diretora do Programa Y.",
+    "\"A falência é uma exceção\", segundo Schroeder.",
+    "Um porta-voz da Character.ai afirma que a empresa celebrou acordos.",
+    "Segundo João Galvão, o plano mudou.",
+  ];
+  const r = readStatements({ attributed: [
+    { n: 1, speaker: "Calli Schroeder", role: "diretora do Programa Y" },
+    { n: 2, speaker: "Calli Schroeder", role: null },
+    { n: 3, speaker: "porta-voz da Character.ai", role: "porta-voz", speaker_is_company_insider: true },
+    { n: 4, speaker: "Ana Galvão", role: null },
+    { n: 4, speaker: "Ana Silva", role: null },
+  ] }, sentences);
+  assert.deepEqual(r.attributed.map((a) => [a.speaker, a.role, a.interested_source]), [
+    ["Calli Schroeder", "diretora do Programa Y", false],
+    ["Schroeder", "diretora do Programa Y", false],
+    ["porta-voz da Character.ai", "porta-voz", true],
+    ["Galvão", null, false],
+  ]);
+});
