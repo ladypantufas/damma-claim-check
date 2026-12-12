@@ -1,5 +1,7 @@
 // Public report page (DAMMA step 6). Written for someone with no context:
-// plain summary first, then the five steps in order, then method and limits.
+// a plain-language headline and what to keep in mind first, then one simple card
+// per claim, then the technical steps, method and proof folded away.
+// Presentation only: everything shown is derived from the stored report JSON.
 
 import { Suspense } from "react";
 import Link from "next/link";
@@ -17,6 +19,44 @@ const VERDICT: Record<string, { label: string; help: string; cls: string }> = {
   differs_from_coingecko: { label: "Differs from CoinGecko", help: "Volume differs between data sources; this is not called an error.", cls: "bg-line text-foreground" },
   inconclusive: { label: "Inconclusive", help: "The method could not decide. The reason is shown.", cls: "bg-line text-ink-soft" },
 };
+
+const PLAIN: Record<string, { label: string; cls: string }> = {
+  confirmed: { label: "\u2713 Matches", cls: "bg-accent-soft text-accent" },
+  overstated: { label: "\u2191 Higher than the data", cls: "bg-warn-soft text-warn" },
+  inaccurate: { label: "\u2717 Does not match", cls: "bg-warn-soft text-warn" },
+  differs_from_coingecko: { label: "\u2260 Differs from CoinGecko", cls: "bg-warn-soft text-warn" },
+  inconclusive: { label: "? Could not decide", cls: "bg-line text-ink-soft" },
+};
+
+function headline(s: Report["summary"]) {
+  const n = s.claims_checked;
+  if (n === 0) return { tag: "No market numbers to check", cls: "bg-line text-ink-soft", text: "This text has no market numbers we could compare with CoinGecko." };
+  const text = `${s.confirmed} of ${n} market number${n === 1 ? "" : "s"} match CoinGecko data`;
+  if (s.confirmed === n) return { tag: "Numbers match", cls: "bg-accent-soft text-accent", text };
+  if (s.overstated + s.inaccurate === 0) return { tag: "Mostly matches", cls: "bg-accent-soft text-accent", text };
+  return { tag: "Some numbers do not match", cls: "bg-warn-soft text-warn", text };
+}
+
+function keepInMind(r: Report): string[] {
+  const s = r.summary;
+  const s2 = r.steps.step2_alterations;
+  const s3 = r.steps.step3_sources_and_authors;
+  const out: string[] = [];
+  const bad = s.overstated + s.inaccurate;
+  if (bad) out.push(`${bad} number${bad === 1 ? " does" : "s do"} not match CoinGecko data at the time of publication.`);
+  if (s.differs_from_coingecko) out.push(`${s.differs_from_coingecko} volume number${s.differs_from_coingecko === 1 ? "" : "s"} differ${s.differs_from_coingecko === 1 ? "s" : ""} from CoinGecko. Data sources often report volume differently, so this is not called an error.`);
+  if (s2.out_of_context.flags.length) out.push(`${s2.out_of_context.flags.length} sentence(s) may come from another context, such as an ad.`);
+  if (s2.unsupported_conclusions.length) out.push(`${s2.unsupported_conclusions.length} conclusion(s) are stated as fact without supporting data in the text.`);
+  if (s3.author.status === "third_party" && r.input.author_handle) out.push(`Posted by ${r.input.author_handle}, which is not the official account of the token(s) mentioned.`);
+  if (s3.conflict_of_interest.status === "not_declared") out.push("The text does not say whether the author holds, or was paid to promote, these tokens.");
+  if (s3.conflict_of_interest.status === "declared") out.push("The text declares a possible conflict of interest (see details).");
+  const interested = (s3.people_and_organizations_quoted?.attributed ?? []).filter((a) => a.interested_source).length;
+  if (interested) out.push(`${interested} quote(s) come from people or organizations with an interest in the subject.`);
+  if (s.not_checkable) out.push(`${s.not_checkable} statement(s) are opinions, predictions or facts without a market number, so they were not checked.`);
+  return out;
+}
+
+const METRIC: Record<string, string> = { price_change_pct: "price change", volume_24h: "trading volume", market_cap: "market cap", price: "price" };
 
 const NOT_CHECKABLE: Record<string, string> = {
   opinion_or_prediction: "Opinion or prediction",
@@ -44,34 +84,39 @@ function Section({ n, title, children }: { n: number; title: string; children: R
 const Status = ({ s }: { s: string }) => <span className="rounded-full bg-line px-2 py-0.5 font-mono text-xs">{s.replaceAll("_", " ")}</span>;
 
 function ClaimCard({ c }: { c: CheckedClaim }) {
-  const v = VERDICT[c.verdict] ?? VERDICT.inconclusive;
+  const v = PLAIN[c.verdict] ?? PLAIN.inconclusive;
+  const tech = VERDICT[c.verdict] ?? VERDICT.inconclusive;
+  const then = c.coingecko_range_at_publication
+    ? `${fmt(c.coingecko_range_at_publication.low, c.unit)} to ${fmt(c.coingecko_range_at_publication.high, c.unit)}`
+    : fmt(c.coingecko_value_at_publication, c.unit);
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-line p-4">
+    <div className="flex flex-col gap-2 rounded-xl border border-line bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-full px-3 py-0.5 text-sm font-medium ${v.cls}`}>{v.label}</span>
-        {c.evidence_strength && <span className="font-mono text-xs text-ink-soft">evidence {c.evidence_strength}</span>}
-        {c.edited_in_review && <span className="font-mono text-xs text-warn">edited in review</span>}
+        <span className="text-sm text-ink-soft">
+          {c.token ? `${c.token.name ?? ""} (${c.token.symbol?.toUpperCase() ?? "?"})` : c.token_mention ?? "token not identified"} · {METRIC[c.metric] ?? c.metric.replaceAll("_", " ")}
+          {c.period ? ` (${c.period})` : ""}
+        </span>
       </div>
-      <blockquote className="border-l-4 border-accent pl-3 italic">&ldquo;{c.quote}&rdquo;</blockquote>
-      <dl className="grid gap-1 text-sm sm:grid-cols-2">
-        <dt className="text-ink-soft">Token</dt>
-        <dd>{c.token ? `${c.token.name ?? ""} (${c.token.symbol?.toUpperCase() ?? "?"})` : c.token_mention ?? "not identified"}</dd>
-        <dt className="text-ink-soft">The text says</dt>
-        <dd>
-          {c.metric.replaceAll("_", " ")}: {fmt(c.claimed_value, c.unit)} {c.period ? `(${c.period})` : ""}
-        </dd>
-        <dt className="text-ink-soft">CoinGecko at publication</dt>
-        <dd>
-          {c.coingecko_range_at_publication
-            ? `${fmt(c.coingecko_range_at_publication.low, c.unit)} to ${fmt(c.coingecko_range_at_publication.high, c.unit)}`
-            : fmt(c.coingecko_value_at_publication, c.unit)}
-          {c.difference ? ` (difference ${c.difference})` : ""}
-        </dd>
-        <dt className="text-ink-soft">CoinGecko now (context only)</dt>
-        <dd>{fmt(c.coingecko_value_now, c.unit)}</dd>
+      <blockquote className="italic">&ldquo;{c.quote}&rdquo;</blockquote>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
+        <dt>The text says</dt>
+        <dd className="text-right font-semibold">{fmt(c.claimed_value, c.unit)}</dd>
+        <dt>CoinGecko when it was published</dt>
+        <dd className="text-right font-semibold">{then}</dd>
       </dl>
-      <p className="text-sm">{c.explanation}</p>
-      {c.evidence_note && <p className="text-xs text-ink-soft">{c.evidence_note}</p>}
+      <p className="text-sm text-ink-soft">{c.explanation}</p>
+      <details className="text-xs text-ink-soft">
+        <summary className="cursor-pointer">Details</summary>
+        <div className="mt-2 flex flex-col gap-1">
+          <p><strong>{tech.label}:</strong> {tech.help}</p>
+          {c.difference && <p>Difference: {c.difference}</p>}
+          <p>CoinGecko now (context only): {fmt(c.coingecko_value_now, c.unit)}</p>
+          {c.evidence_strength && <p>Evidence {c.evidence_strength}.</p>}
+          {c.edited_in_review && <p className="text-warn">This claim was edited by the person in review.</p>}
+          {c.evidence_note && <p>{c.evidence_note}</p>}
+        </div>
+      </details>
     </div>
   );
 }
@@ -92,6 +137,9 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const s = r.summary;
   const s2 = r.steps.step2_alterations;
   const s3 = r.steps.step3_sources_and_authors;
+  const h = headline(s);
+  const notes = keepInMind(r);
+  const notChecked = r.steps.step4_news_block.not_checkable;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -103,16 +151,49 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             This report checks the market numbers in a text against CoinGecko data at the time it was published. It
             describes the claims, never the person who wrote them.
           </p>
-          <p className="rounded-xl bg-accent-soft p-4">
-            <strong>{s.claims_checked}</strong> claim(s) checked: {s.confirmed} confirmed, {s.overstated} overstated, {s.inaccurate} inaccurate,{" "}
-            {s.differs_from_coingecko} differ from CoinGecko, {s.inconclusive} inconclusive. {s.not_checkable} statement(s) could not be checked and{" "}
-            {s.flags} sentence(s) were flagged.
-          </p>
+          <div className={`flex flex-col gap-3 rounded-2xl p-5 ${h.cls.split(" ")[0]}`}>
+            <span className={`w-fit rounded-full bg-card px-3 py-0.5 text-sm font-semibold ${h.cls.split(" ")[1]}`}>{h.tag}</span>
+            <p className="text-2xl font-semibold">{h.text}</p>
+            {s.claims_checked > 0 && (
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-card" aria-hidden>
+                <div className="bg-accent" style={{ flex: s.confirmed }} />
+                <div className="bg-warn" style={{ flex: s.overstated + s.inaccurate + s.differs_from_coingecko }} />
+                <div className="bg-line" style={{ flex: s.inconclusive }} />
+              </div>
+            )}
+          </div>
           <p className="font-mono text-xs text-ink-soft">
             Report {r.report_id} · created {when(r.created_at)} · published {when(r.input.published_at)}
             {r.input.author_handle ? ` · author ${r.input.author_handle}` : ""}
           </p>
         </header>
+
+        {notes.length > 0 && (
+          <section className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5">
+            <h2 className="text-lg font-semibold">What to keep in mind</h2>
+            <ul className="list-disc pl-5 text-sm">{notes.map((n) => <li key={n}>{n}</li>)}</ul>
+          </section>
+        )}
+
+        {r.steps.step5_cross_check.claims.length > 0 && (
+          <section className="flex flex-col gap-3">
+            <h2 className="text-lg font-semibold">Each number, checked</h2>
+            {r.steps.step5_cross_check.claims.map((c) => <ClaimCard key={c.id} c={c} />)}
+          </section>
+        )}
+
+        {notChecked.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h2 className="text-lg font-semibold">Not checked</h2>
+            <p className="text-sm text-ink-soft">These statements have no market number we can compare, so we do not rate them.</p>
+            {notChecked.map((n) => (
+              <div key={n.quote} className="rounded-xl border border-line bg-card p-4 text-sm">
+                <span className="rounded-full bg-line px-3 py-0.5 text-xs font-medium text-ink-soft">? {NOT_CHECKABLE[n.reason] ?? n.reason}</span>
+                <p className="mt-2 italic">&ldquo;{n.quote}&rdquo;</p>
+              </div>
+            ))}
+          </section>
+        )}
 
         <details className="rounded-2xl border border-line bg-card p-5">
           <summary className="cursor-pointer font-medium">Text checked</summary>
@@ -120,6 +201,9 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
           {r.input.article_url && <p className="mt-2 text-sm">Link: {r.input.article_url}</p>}
         </details>
 
+        <details className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5">
+          <summary className="cursor-pointer font-medium">How we checked, step by step</summary>
+          <div className="mt-4 flex flex-col gap-4">
         <Section n={1} title="Claims found in the text">
           <p className="text-sm">
             {r.steps.step1_extraction.claims_found_by_model} numeric claim(s) found by {r.steps.step1_extraction.model}; {r.steps.step1_extraction.claims_after_review} kept
@@ -187,18 +271,23 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
           <ul className="grid gap-1 text-xs text-ink-soft sm:grid-cols-2">
             {Object.entries(VERDICT).map(([k, v]) => <li key={k}><strong>{v.label}:</strong> {v.help}</li>)}
           </ul>
-          {r.steps.step5_cross_check.claims.length === 0 && <p className="text-sm text-ink-soft">No claims to check.</p>}
-          {r.steps.step5_cross_check.claims.map((c) => <ClaimCard key={c.id} c={c} />)}
+          <p className="text-sm">
+            {s.claims_checked} claim(s) checked: {s.confirmed} confirmed, {s.overstated} overstated, {s.inaccurate} inaccurate,{" "}
+            {s.differs_from_coingecko} differ from CoinGecko, {s.inconclusive} inconclusive. {s.not_checkable} statement(s) could not be checked and{" "}
+            {s.flags} sentence(s) were flagged. Each claim is shown above.
+          </p>
         </Section>
+          </div>
+        </details>
 
-        <section className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5 text-sm">
-          <h2 className="text-lg font-semibold">Method and limitations</h2>
+        <details className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5 text-sm">
+          <summary className="cursor-pointer font-medium">Method, limitations and proof</summary>
           <p>{r.method}</p>
           <ul className="list-disc pl-5">{r.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
           <p className="break-all font-mono text-xs text-ink-soft">
             SHA-256 of the canonical report JSON: {stored.sha256} · <a className="underline" href={`/api/report/${r.report_id}`}>raw JSON</a>
           </p>
-        </section>
+        </details>
       </main>
 
       <footer className="border-t border-line px-6 py-6 text-center text-xs text-ink-soft">
