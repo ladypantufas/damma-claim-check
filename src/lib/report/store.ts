@@ -1,23 +1,70 @@
-// Report storage. Disk for now (.cache/reports); hosting will use Blob storage
-// (architecture doc). Report ids are UUIDs, checked before touching the disk.
+// Report storage in the analyses database (lib/db). The same input (text, time,
+// author, link and reviewed claims) returns the stored report instead of spending
+// model quota again. Old reports saved as files (.cache/reports) are still read.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { StoredReport } from "./build";
+import { normalizeText } from "../claims/cache";
+import type { Claim } from "../claims/schema";
+import { getDb } from "../db";
+import type { ReportInput, StoredReport } from "./build";
+import { canonicalJson, sha256Hex } from "./canonical";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const dir = () => process.env.REPORT_DIR?.trim() || ".cache/reports";
 export const isReportId = (id: string) => UUID.test(id);
 
-export async function saveReport(r: StoredReport): Promise<void> {
-  await mkdir(dir(), { recursive: true });
-  await writeFile(path.join(dir(), `${r.report.report_id}.json`), JSON.stringify(r, null, 2));
+/** Link domain without "www.", or null. Public information about the outlet, not a person. */
+export function outletOf(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+export function inputHash(input: ReportInput, reviewed: Claim[]): string {
+  const claims = reviewed.map((c) => {
+    const rest: Partial<Claim> = { ...c };
+    delete rest.id;
+    delete rest.found_by;
+    return rest;
+  });
+  return sha256Hex(canonicalJson({ ...input, text: normalizeText(input.text), claims }));
+}
+
+export async function findReportByInput(hash: string): Promise<StoredReport | null> {
+  const db = await getDb();
+  const rows = await db.all<{ report_json: string; sha256: string }>(
+    "SELECT report_json, sha256 FROM reports WHERE input_hash = ? ORDER BY created_at DESC LIMIT 1",
+    [hash],
+  );
+  return rows[0] ? { report: JSON.parse(rows[0].report_json), sha256: rows[0].sha256 } : null;
+}
+
+export async function saveReport(r: StoredReport, hash: string, topicBlock = "news"): Promise<void> {
+  const db = await getDb();
+  const rep = r.report;
+  await db.run(
+    "INSERT INTO reports (report_id, input_hash, created_at, published_at, outlet, author_handle, topic_block, sha256, report_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [rep.report_id, hash, rep.created_at, rep.input.published_at, outletOf(rep.input.article_url), rep.input.author_handle?.toLowerCase() ?? null, topicBlock, r.sha256, JSON.stringify(rep)],
+  );
+  for (const c of rep.steps.step5_cross_check.claims) {
+    await db.run(
+      "INSERT INTO claims (report_id, claim_id, metric, claimed_value, verdict, evidence_strength, found_by_models, edited_in_review, token_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [rep.report_id, c.id, c.metric, c.claimed_value, c.verdict, c.evidence_strength, c.found_by_models?.length ?? 0, c.edited_in_review ? 1 : 0, c.token?.coingecko_id ?? c.contract_address ?? null],
+    );
+  }
 }
 
 export async function loadReport(id: string): Promise<StoredReport | null> {
   if (!isReportId(id)) return null;
+  const db = await getDb();
+  const rows = await db.all<{ report_json: string; sha256: string }>("SELECT report_json, sha256 FROM reports WHERE report_id = ?", [id]);
+  if (rows[0]) return { report: JSON.parse(rows[0].report_json), sha256: rows[0].sha256 };
   try {
-    return JSON.parse(await readFile(path.join(dir(), `${id}.json`), "utf8")) as StoredReport;
+    const dir = process.env.REPORT_DIR?.trim() || ".cache/reports"; // reports saved before the database
+    return JSON.parse(await readFile(path.join(dir, `${id}.json`), "utf8")) as StoredReport;
   } catch {
     return null;
   }

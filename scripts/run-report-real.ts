@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { extractClaims } from "../src/lib/claims/gemini";
 import { runProvenance } from "../src/lib/provenance";
 import { buildReport } from "../src/lib/report/build";
-import { saveReport } from "../src/lib/report/store";
+import { inputHash, saveReport } from "../src/lib/report/store";
 
 (async () => {
   const [file, published_at, article_url = null, author_handle = null] = process.argv.slice(2);
@@ -14,6 +14,6 @@ import { saveReport } from "../src/lib/report/store";
   const extraction = await extractClaims(text);
   const provenance = await runProvenance({ ...input, contract_addresses: [] });
   const stored = await buildReport(input, extraction, extraction.claims, provenance);
-  await saveReport(stored);
+  await saveReport(stored, inputHash(input, extraction.claims));
   console.log(stored.report.report_id, stored.sha256, extraction.model, JSON.stringify(stored.report.summary));
 })();

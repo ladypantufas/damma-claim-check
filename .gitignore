@@ -44,3 +44,6 @@ next-env.d.ts
 
 # local cache of language model results
 /.cache/
+
+# local analyses database (SQLite)
+/.data/
