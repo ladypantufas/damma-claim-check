@@ -16,13 +16,27 @@ export function groqModel(): string {
 export const groqEnabled = () => process.env.GROQ_FALLBACK?.trim().toLowerCase() !== "off";
 
 export class GroqError extends Error {
-  constructor(public status: number | null, message: string, public waitMs: number | null = null) {
+  constructor(public status: number | null, message: string, public waitMs: number | null = null, public daily = false) {
     super(message);
     this.name = "GroqError";
   }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Reasoning effort for gpt-oss models (approved 12/12/2026). Measured 12/12/2026: about 90% of the
+ * output tokens of the statements call were reasoning. GROQ_REASONING_EFFORT=low|medium|high; other
+ * models get no field (they may not accept it).
+ */
+export function reasoningFields(model: string): { reasoning_effort?: string } {
+  if (!/gpt-oss/i.test(model)) return {};
+  const e = process.env.GROQ_REASONING_EFFORT?.trim().toLowerCase();
+  return { reasoning_effort: e === "medium" || e === "high" ? e : "low" };
+}
+
+/** A 429 for the daily quota (tokens or requests per day): retrying within minutes will not help. */
+export const isDailyQuota = (body: string) => /per day|\b(TPD|RPD)\b/i.test(body);
 /** Free plan: 8,000 tokens per minute (seen 12/12/2026); one extraction uses about 1,500. */
 const RETRY_WAITS_MS = [10_000, 30_000];
 
@@ -32,7 +46,7 @@ export async function callGroq(text: string, model: string = groqModel()): Promi
     try {
       return await callGroqOnce(text, model);
     } catch (e) {
-      if (!(e instanceof GroqError) || e.status !== 429 || attempt >= RETRY_WAITS_MS.length) throw e;
+      if (!(e instanceof GroqError) || e.status !== 429 || e.daily || attempt >= RETRY_WAITS_MS.length) throw e;
       await sleep(Math.min(e.waitMs ?? RETRY_WAITS_MS[attempt], 30_000));
     }
   }
@@ -51,6 +65,7 @@ async function callGroqOnce(text: string, model: string): Promise<ValidationResu
       body: JSON.stringify({
         model,
         temperature: 0,
+        ...reasoningFields(model),
         messages: [{ role: "user", content: buildExtractionPrompt(text) }],
         response_format: { type: "json_schema", json_schema: { name: "claims", schema: CLAIMS_JSON_SCHEMA } },
       }),
@@ -61,7 +76,8 @@ async function callGroqOnce(text: string, model: string): Promise<ValidationResu
   if (!res.ok) {
     const s = Number(res.headers.get("retry-after"));
     const wait = Number.isFinite(s) && s > 0 ? s * 1000 : null;
-    throw new GroqError(res.status, `Groq returned HTTP ${res.status}. ${(await res.text().catch(() => "")).slice(0, 200)}`, wait);
+    const body = await res.text().catch(() => "");
+    throw new GroqError(res.status, `Groq returned HTTP ${res.status}. ${body.slice(0, 200)}`, wait, res.status === 429 && isDailyQuota(body));
   }
   const body = (await res.json().catch(() => null)) as { choices?: { message?: { content?: string } }[] } | null;
   let parsed: unknown;

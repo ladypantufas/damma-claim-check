@@ -4,6 +4,7 @@
 // invent or misquote text. Runs only for texts with 3+ sentences.
 // Model: Groq openai/gpt-oss-20b (free plan, separate limits from the extraction model).
 
+import { isDailyQuota, reasoningFields } from "../claims/groq";
 import { cacheGet, cacheKey, cacheSet } from "../claims/cache";
 
 export interface OutOfContextResult {
@@ -58,7 +59,9 @@ export async function checkOutOfContext(text: string): Promise<OutOfContextResul
   // (a real article got HTTP 400 from gpt-oss-20b on 12/12/2026). Approved by the team 12/12/2026.
   const tries = [model, model, CONTEXT_FALLBACK_MODEL];
   let last = "";
+  const outOfQuota = new Set<string>();
   for (const m of tries) {
+    if (outOfQuota.has(m)) continue;
     try {
       const res = await fetch(URL, {
         method: "POST",
@@ -67,12 +70,19 @@ export async function checkOutOfContext(text: string): Promise<OutOfContextResul
         body: JSON.stringify({
           model: m,
           temperature: 0,
+          ...reasoningFields(m),
           messages: [{ role: "user", content: buildContextPrompt(sentences) }],
           response_format: { type: "json_object" },
         }),
       });
       if (!res.ok) {
         last = `Model returned HTTP ${res.status}.`;
+        if (res.status === 429 && isDailyQuota(await res.text().catch(() => ""))) {
+          // Daily quota: the same model will not answer today; only the fallback model (own quota) is worth a try.
+          last = `Model ${m} daily quota reached.`;
+          outOfQuota.add(m);
+          continue;
+        }
         if (res.status === 429) await new Promise((r) => setTimeout(r, Math.min(Number(res.headers.get("retry-after")) * 1000 || 10_000, 30_000)));
         continue;
       }

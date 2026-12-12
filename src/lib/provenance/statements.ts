@@ -5,6 +5,7 @@
 // Model: Groq openai/gpt-oss-120b (free plan). gpt-oss-20b refused this task on a real
 // article (12/12/2026). Approved by the team 12/12/2026.
 
+import { isDailyQuota, reasoningFields } from "../claims/groq";
 import { cacheGet, cacheKey, cacheSet } from "../claims/cache";
 import { splitSentences } from "./context";
 
@@ -128,9 +129,12 @@ export async function checkStatements(text: string): Promise<StatementsResult> {
         method: "POST",
         headers,
         signal: AbortSignal.timeout(60_000),
-        body: JSON.stringify({ model, temperature: 0, max_completion_tokens: 8000, messages: [{ role: "user", content: buildStatementsPrompt(sentences) }], response_format: { type: "json_object" } }),
+        body: JSON.stringify({ model, temperature: 0, ...reasoningFields(model), max_completion_tokens: 8000, messages: [{ role: "user", content: buildStatementsPrompt(sentences) }], response_format: { type: "json_object" } }),
       });
-      if (res.status === 429 && attempt < 4) {
+      if (res.status === 429) {
+        const body = await res.text().catch(() => "");
+        if (isDailyQuota(body)) return { status: "not_checked", detail: "Model daily quota reached; it resets within 24 hours.", attributed: [], opinions: [], model };
+        if (attempt >= 4) return { status: "not_checked", detail: "Model rate limit.", attributed: [], opinions: [], model };
         // Free plan: 8,000 tokens per minute; a long article uses about 6,000 here.
         await new Promise((r) => setTimeout(r, Math.min(Number(res.headers.get("retry-after")) * 1000 || 20_000, 60_000)));
         continue;

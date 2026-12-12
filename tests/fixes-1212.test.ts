@@ -52,3 +52,11 @@ test("statements: full name from the model kept when the sentence has only the s
     ["Galvão", null, false],
   ]);
 });
+
+test("groq: daily quota is detected; reasoning effort only for gpt-oss, low by default", async () => {
+  const { isDailyQuota, reasoningFields } = await import("../src/lib/claims/groq");
+  assert.equal(isDailyQuota("Rate limit reached ... on tokens per day (TPD): Limit 200000"), true);
+  assert.equal(isDailyQuota("Rate limit reached ... on tokens per minute (TPM): Limit 8000"), false);
+  assert.deepEqual(reasoningFields("openai/gpt-oss-120b"), { reasoning_effort: "low" });
+  assert.deepEqual(reasoningFields("qwen/qwen3.8-27b"), {});
+});
