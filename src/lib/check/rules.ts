@@ -4,7 +4,12 @@
 import type { Metric, Qualifier } from "../claims/schema";
 import { CONCLUDES_MAX_GAP_SECONDS, INDICATES_ONLY, MAX_GAP_SECONDS, TOLERANCES } from "./tolerances";
 
-export type Verdict = "confirmed" | "overstated" | "inaccurate" | "inconclusive";
+/**
+ * "differs_from_coingecko": used for volume instead of overstated/inaccurate, because
+ * reported volume varies between data sources and can include wash trading
+ * (Cong et al., 2023). It says the numbers differ, not that the text is wrong.
+ */
+export type Verdict = "confirmed" | "overstated" | "inaccurate" | "differs_from_coingecko" | "inconclusive";
 export type InconclusiveReason =
   | "ambiguous_token"
   | "missing_time"
@@ -131,6 +136,14 @@ export function classify(
 
   if (within) {
     return { verdict: "confirmed", inconclusive_reason: null, difference, explanation: `Within the ${tolText} tolerance${q}.${rangeText}` };
+  }
+  if (metric === "volume_24h") {
+    return {
+      verdict: "differs_from_coingecko",
+      inconclusive_reason: null,
+      difference,
+      explanation: `Outside the ${tolText} tolerance${q}. Volume varies between data sources, so this is reported as a difference, not as an error in the text.${rangeText}`,
+    };
   }
   if (favorsNarrative(metric, claimed, real, qualifier)) {
     return {

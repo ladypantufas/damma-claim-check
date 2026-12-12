@@ -105,3 +105,15 @@ test("context flags keep only quotes in the text", () => {
   ] }, t);
   assert.deepEqual(r.context_flags?.map((f) => f.reason), ["unsupported_conclusion", "possibly_out_of_context"]);
 });
+
+test("derivatives claims go to not_checkable, never compared", () => {
+  const t = "WIF’s perpetual market volume has crossed $190 million. Spot volume hit $136 million.";
+  const r = validateClaims({ claims: [
+    { id: "c1", quote: "WIF’s perpetual market volume has crossed $190 million.", token_mention: "WIF", contract_address: null, metric: "volume_24h", claimed_value: 190000000, qualifier: "at_least", unit: "USD", period: null, claim_time: null },
+    { id: "c2", quote: "Spot volume hit $136 million.", token_mention: null, contract_address: null, metric: "volume_24h", claimed_value: 136000000, qualifier: "exact", unit: "USD", period: null, claim_time: null },
+  ], not_checkable: [] }, t);
+  assert.equal(r.claims.length, 1);
+  assert.equal(r.claims[0].id, "c1");
+  assert.equal(r.claims[0].claimed_value, 136000000);
+  assert.deepEqual(r.not_checkable, [{ quote: "WIF’s perpetual market volume has crossed $190 million.", reason: "derivatives_market" }]);
+});

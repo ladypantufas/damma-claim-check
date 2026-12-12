@@ -108,3 +108,11 @@ test("out of context: only valid sentence numbers, never more than half", () => 
   assert.deepEqual(readAnswer({ out_of_context: [1, 2, 3] }, s), []);
   assert.deepEqual(readAnswer(null, s), []);
 });
+
+test("AU5 skips sentences flagged as out of context (site ads)", () => {
+  const t = "WIF rose 17%. Sponsored: Get a VPN now. Traders are watching.";
+  assert.equal(checkConflictOfInterest(t, true).status, "declared");
+  const r = checkConflictOfInterest(t, true, ["Sponsored: Get a VPN now."]);
+  assert.equal(r.status, "not_declared");
+  assert.match(r.criterion, /not counted/);
+});

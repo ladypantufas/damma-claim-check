@@ -152,7 +152,11 @@ test("exact price above the whole range: inaccurate, difference vs high", () => 
 test("'market cap over $2B' with real $1B: overstated", () =>
   assert.equal(classify("market_cap", 2e9, ok(1e9), "at_least").verdict, "overstated"));
 test("'volume under $1M' with real $5M: inaccurate", () =>
-  assert.equal(classify("volume_24h", 1e6, ok(5e6), "at_most").verdict, "inaccurate"));
+  assert.equal(classify("volume_24h", 1e6, ok(5e6), "at_most").verdict, "differs_from_coingecko"));
+test("volume outside tolerance is never overstated or inaccurate", () => {
+  assert.equal(classify("volume_24h", 2e6, ok(1e6)).verdict, "differs_from_coingecko");
+  assert.equal(classify("volume_24h", 0.5e6, ok(1e6)).verdict, "differs_from_coingecko");
+});
 test("approximate behaves like exact", () =>
   assert.equal(classify("price_change_pct", 5, ok(4.2), "approximate").verdict, "confirmed"));
 

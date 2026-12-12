@@ -86,7 +86,7 @@ export async function runProvenance(input: ProvenanceInput, deps: Deps = {}): Pr
     authorship: {
       author,
       sources,
-      conflict_of_interest: checkConflictOfInterest(input.text, true),
+      conflict_of_interest: checkConflictOfInterest(input.text, true, integrity.out_of_context.flags.map((f) => f.quote)),
       byline: checkByline(page, input.article_url),
     },
     tokens: resolved.map((t) => ({ contract_address: t.contract_address, name: t.name, symbol: t.symbol, coingecko_id: t.coingecko_id })),

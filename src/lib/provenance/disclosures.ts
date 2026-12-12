@@ -31,13 +31,27 @@ const sentenceAt = (text: string, index: number) => {
 };
 
 /** `aboutTokens`: does the text talk about tokens at all? If not, AU5 is not applicable. */
-export function checkConflictOfInterest(text: string, aboutTokens: boolean): ConflictResult {
+/**
+ * `outOfContext`: sentences flagged as possibly from another context (for example a
+ * site's ad inside an article). They are not the author's statements, so they are skipped.
+ */
+export function checkConflictOfInterest(text: string, aboutTokens: boolean, outOfContext: string[] = []): ConflictResult {
   const disclosures: ConflictResult["disclosures"] = [];
+  let skipped = 0;
   for (const [kind, re] of Object.entries(PHRASES) as [DisclosureKind, RegExp][]) {
-    const m = re.exec(text);
-    if (m) disclosures.push({ kind, quote: sentenceAt(text, m.index) });
+    const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g");
+    for (const m of text.matchAll(g)) {
+      const quote = sentenceAt(text, m.index ?? 0);
+      if (outOfContext.some((o) => o.includes(quote) || quote.includes(o))) {
+        skipped++;
+        continue;
+      }
+      if (!disclosures.some((d) => d.kind === kind)) disclosures.push({ kind, quote });
+    }
   }
-  const criterion = "Looked for statements of holding the token, sponsorship, paid partnership or \"not financial advice\" in English and Portuguese, using a fixed phrase list.";
+  const criterion =
+    "Looked for statements of holding the token, sponsorship, paid partnership or \"not financial advice\" in English and Portuguese, using a fixed phrase list." +
+    (skipped ? ` ${skipped} match(es) in sentences flagged as possibly out of context (for example ads) were not counted.` : "");
   if (disclosures.length) return { status: "declared", criterion, disclosures };
   return { status: aboutTokens ? "not_declared" : "not_applicable", criterion, disclosures };
 }

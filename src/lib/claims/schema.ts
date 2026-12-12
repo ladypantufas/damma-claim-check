@@ -39,7 +39,15 @@ export interface RejectedClaim {
  * opinions and predictions can never be checked; facts without a number
  * ("listed on X", "partnership with Y") are facts this version does not check.
  */
-export const NOT_CHECKABLE_REASONS = ["opinion_or_prediction", "non_numeric_fact"] as const;
+export const NOT_CHECKABLE_REASONS = ["opinion_or_prediction", "non_numeric_fact", "derivatives_market"] as const;
+
+/**
+ * Futures, perpetuals, derivatives, open interest and funding are a different
+ * market from the spot data CoinGecko gives for a token: such claims are moved to
+ * not_checkable ("derivatives_market"), never compared (real case, 12/12/2026).
+ */
+const DERIVATIVES = /perp|perpetual|derivativ|futures|futuros|open interest|interesse em aberto|funding rate|taxa de financiamento/i;
+const OPEN_INTEREST_ABBR = /\bOI\b/; // case-sensitive: "oi" is also Portuguese for "hi"
 export type NotCheckableReason = (typeof NOT_CHECKABLE_REASONS)[number];
 export interface NotCheckable {
   quote: string;
@@ -232,6 +240,12 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
       result.warnings.push(`${id}: qualifier "${String(item.qualifier)}" has no matching word in the quote, set to "exact"`);
     }
 
+    if (DERIVATIVES.test(quote) || OPEN_INTEREST_ABBR.test(quote)) {
+      result.not_checkable = result.not_checkable ?? [];
+      if (!result.not_checkable.some((n) => n.quote === quote)) result.not_checkable.push({ quote, reason: "derivatives_market" });
+      result.warnings.push(`${metric} claim moved to not_checkable: derivatives market, not comparable with CoinGecko spot data`);
+      continue;
+    }
     result.claims.push({
       id,
       quote,
@@ -245,7 +259,8 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
       claim_time: claimTime,
     });
   }
-  result.not_checkable = quoted(raw.not_checkable, NOT_CHECKABLE_REASONS, text, "not_checkable", result);
+  const fromModel = quoted(raw.not_checkable, NOT_CHECKABLE_REASONS, text, "not_checkable", result);
+  result.not_checkable = [...(result.not_checkable ?? []), ...fromModel.filter((n) => !result.not_checkable?.some((m) => m.quote === n.quote))];
   result.context_flags = quoted(raw.context_flags, CONTEXT_FLAG_REASONS, text, "context_flag", result);
   return result;
 }
