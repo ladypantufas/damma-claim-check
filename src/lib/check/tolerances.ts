@@ -59,3 +59,14 @@ export const INDICATES_ONLY: Partial<Record<Metric, string>> = {
   volume_24h: "Reported trading volume can include wash trading (Cong et al., 2023, Crypto Wash Trading, Management Science), so this result only indicates.",
   pool_liquidity: "Pool liquidity can be moved or inflated in a short time, and related volume can include wash trading (Cong et al., 2023, Crypto Wash Trading, Management Science), so this result only indicates.",
 };
+
+/**
+ * Price levels (real case 12/12/2026: "pulling back towards $0.2411").
+ * ESTIMATES, to calibrate with the real test base:
+ * - window: how far back before publication a past move ("pulled back to", "reached")
+ *   and the touch count are looked up;
+ * - touch tolerance: an hourly candle "touches" a level when its low-high range
+ *   comes within this relative distance of the level.
+ */
+export const PRICE_LEVEL_WINDOW_SECONDS = 7 * 24 * 3600;
+export const PRICE_LEVEL_TOUCH_TOLERANCE = 0.01;

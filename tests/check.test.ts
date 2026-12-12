@@ -169,3 +169,34 @@ test("evidence: close single point concludes, range or volume only indicates", (
   assert.equal(evidenceStrength("confirmed", { value: 1, gap_seconds: 60 }, "pool_liquidity"), "indicates");
   assert.equal(evidenceStrength("inconclusive", { value: 1, gap_seconds: 60 }, "price"), null);
 });
+
+import { priceRole, classifyPriceEvent, countTouches } from "../src/lib/check/engine";
+test("price role: past move, chart level, or price at publication", () => {
+  assert.equal(priceRole("pulling back towards $0.2411"), "event");
+  assert.equal(priceRole("price reached above the $0.25-price level"), "event");
+  assert.equal(priceRole("leaving the $0.2337-level immediately beneath the recent daily move"), "level_analysis");
+  assert.equal(priceRole("O preço testa o suporte de US$ 0,23"), "level_analysis");
+  assert.equal(priceRole("to $0.2383"), null);
+});
+test("past move is checked against the period's range, only indicates", () => {
+  const w = { low: 0.2, high: 0.26, days: 7 };
+  assert.equal(classifyPriceEvent(0.2411, w).verdict, "confirmed");
+  assert.equal(classifyPriceEvent(0.3, w).verdict, "inaccurate");
+  assert.equal(classifyPriceEvent(0.3, null).verdict, "inconclusive");
+});
+test("touches count days within tolerance of the level", () => {
+  const c = [
+    { start: 0, low: 0.229, high: 0.235 }, // touches 0.2337
+    { start: 3600, low: 0.2355, high: 0.24 }, // within 1%: 0.2337*1.01 = 0.2360
+    { start: 86400, low: 0.25, high: 0.26 }, // no
+    { start: 2 * 86400, low: 0.23, high: 0.234 }, // touches
+  ];
+  assert.deepEqual(countTouches(c, 0.2337), { touch_days: 2, touch_hours: 3 });
+});
+test("price role reads only the clause around each number", () => {
+  const q = "Notably, the token’s price reached above the $0.25-price level before pulling back towards $0.2411, leaving the $0.2337-level immediately beneath the recent daily move.";
+  assert.equal(priceRole(q, 0.25), "event");
+  assert.equal(priceRole(q, 0.2411), "event");
+  assert.equal(priceRole(q, 0.2337), "level_analysis");
+  assert.equal(priceRole("Dogwifhat ($WIF) climbed 17.5% in 24 hours to $0.2383, bringing its seven-day gain to 23%.", 0.2383), null);
+});

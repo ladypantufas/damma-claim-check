@@ -1,11 +1,11 @@
 // Step 5 of the DAMMA method: cross-check with CoinGecko data at the publication
 // time. Fetches the data, then applies the News block rules (rules.ts, step 4).
 
-import { classify, evidenceStrength, inconclusive, type Classification, type EvidenceStrength, type Observed } from "./rules";
-import { INDICATES_ONLY, periodSeconds } from "./tolerances";
-import type { Claim } from "../claims/schema";
+import { classify, classifyPriceEvent, countTouches, priceRole, evidenceStrength, inconclusive, type Classification, type EvidenceStrength, type Observed } from "./rules";
+import { INDICATES_ONLY, PRICE_LEVEL_TOUCH_TOLERANCE, PRICE_LEVEL_WINDOW_SECONDS, periodSeconds } from "./tolerances";
+import type { Claim, NotCheckable } from "../claims/schema";
 
-import { getMarketAt, type DataSource, type MarketSnapshot } from "../coingecko/market";
+import { getHourlyCandles, getMarketAt, type DataSource, type HourCandle, type MarketSnapshot } from "../coingecko/market";
 import { CoinGeckoError } from "../coingecko/client";
 
 export interface CheckedClaim extends Claim, Classification {
@@ -24,6 +24,7 @@ export interface CheckedClaim extends Claim, Classification {
 }
 
 type MarketFn = (address: string, at: Date) => Promise<MarketSnapshot>;
+type CandlesFn = (address: string, toSec: number, windowSec: number) => Promise<{ candles: HourCandle[]; sources: DataSource[] }>;
 type SnapMetric = keyof MarketSnapshot["metrics"];
 
 function readMetric(snap: MarketSnapshot, metric: SnapMetric): { observed: Observed | null; reason: string | undefined } {
@@ -42,7 +43,7 @@ function readMetric(snap: MarketSnapshot, metric: SnapMetric): { observed: Obser
 export async function checkClaim(
   claim: Claim,
   publishedAt: string | null,
-  { market = getMarketAt, now = new Date() }: { market?: MarketFn; now?: Date } = {},
+  { market = getMarketAt, candles = getHourlyCandles, now = new Date() }: { market?: MarketFn; candles?: CandlesFn; now?: Date } = {},
 ): Promise<CheckedClaim> {
   const base = {
     ...claim,
@@ -78,6 +79,19 @@ export async function checkClaim(
       contract_address: snap.token.contract_address,
       coingecko_id: snap.token.coingecko_id,
     };
+
+    // A past move ("pulled back to $X"): compared with the period's hourly low/high, not the publication hour.
+    if (claim.metric === "price" && priceRole(claim.quote, claim.claimed_value) === "event") {
+      const w = await candles(claim.contract_address, Math.floor(at.getTime() / 1000), PRICE_LEVEL_WINDOW_SECONDS);
+      base.data_sources.push(...w.sources);
+      const days = PRICE_LEVEL_WINDOW_SECONDS / 86400;
+      const win = w.candles.length ? { low: Math.min(...w.candles.map((c) => c.low)), high: Math.max(...w.candles.map((c) => c.high)), days } : null;
+      base.coingecko_range_at_publication = win ? { low: win.low, high: win.high } : null;
+      const result = classifyPriceEvent(claim.claimed_value, win, claim.qualifier ?? "exact");
+      base.evidence_strength = result.verdict === "inconclusive" ? null : "indicates";
+      base.evidence_note = base.evidence_strength ? `Past move without an exact time: checked against the ${days} days of hourly prices before publication.` : null;
+      return done(result);
+    }
 
     let observed: Observed | null;
     let reason: string | undefined;
@@ -131,6 +145,32 @@ export async function checkClaim(
     }
     throw e;
   }
+}
+
+/**
+ * Context for a chart level that is not checked (support, resistance, target):
+ * how often the price touched it before publication. No verdict.
+ */
+export async function levelContext(
+  item: NotCheckable,
+  contractAddress: string | null,
+  publishedAt: string | null,
+  { candles = getHourlyCandles }: { candles?: CandlesFn } = {},
+) {
+  const address = contractAddress ?? item.level?.contract_address ?? null;
+  if (!item.level || !address || !publishedAt || Number.isNaN(Date.parse(publishedAt))) return null;
+  const toSec = Math.floor(Date.parse(publishedAt) / 1000);
+  const w = await candles(address, toSec, PRICE_LEVEL_WINDOW_SECONDS);
+  const t = countTouches(w.candles, item.level.value);
+  const days = PRICE_LEVEL_WINDOW_SECONDS / 86400;
+  return {
+    level: item.level.value,
+    ...t,
+    window_days: days,
+    touch_tolerance: PRICE_LEVEL_TOUCH_TOLERANCE,
+    text: `In the ${days} days before publication, the price came within ${PRICE_LEVEL_TOUCH_TOLERANCE * 100}% of ${item.level.value} on ${t.touch_days} day(s) (${t.touch_hours} hourly candles). Window and tolerance are estimates.`,
+    data_sources: w.sources,
+  };
 }
 
 export * from "./rules";

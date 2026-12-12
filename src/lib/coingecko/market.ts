@@ -276,3 +276,56 @@ export async function getMarketAt(contractAddress: string, at: Date): Promise<Ma
   }
   return { token, requested_at: at.toISOString(), data_path: "pool_ohlcv", pool_address: pool.address, metrics, unavailable, sources };
 }
+
+/** Hourly candle reduced to what price-level checks need. `start` in unix seconds. */
+export interface HourCandle {
+  start: number;
+  low: number;
+  high: number;
+}
+
+/**
+ * Hourly low/high candles for (toSec - windowSec, toSec]. Listed coins use
+ * /coins/{id}/ohlc/range (stamp = candle close); onchain-only tokens use the main
+ * pool's hourly OHLCV (stamp = candle open, max 1,000 candles).
+ */
+export async function getHourlyCandles(
+  contractAddress: string,
+  toSec: number,
+  windowSec: number,
+): Promise<{ candles: HourCandle[]; sources: DataSource[] }> {
+  const token = await resolveToken(contractAddress);
+  const sources: DataSource[] = [...token.sources];
+  const fromSec = toSec - windowSec;
+  if (token.coingecko_id) {
+    const ohlc = await cgGet<[number, number, number, number, number][]>(
+      `/coins/${token.coingecko_id}/ohlc/range`,
+      { vs_currency: "usd", from: fromSec, to: toSec, interval: "hourly" },
+      { ttlSeconds: DAY },
+    );
+    sources.push(src(ohlc));
+    const rows = Array.isArray(ohlc.data) ? ohlc.data : [];
+    return {
+      candles: rows
+        .filter((r) => Array.isArray(r) && r.slice(0, 5).every((x) => typeof x === "number"))
+        .map((r) => ({ start: r[0] / 1000 - HOUR, low: r[3], high: r[2] }))
+        .filter((c) => c.start + HOUR > fromSec && c.start <= toSec),
+      sources,
+    };
+  }
+  const { pool, source } = await mainPool(token.contract_address);
+  sources.push(source);
+  if (!pool) return { candles: [], sources };
+  const ohlcv = await cgGet<OhlcvResponse>(
+    `/onchain/networks/solana/pools/${pool.address}/ohlcv/hour`,
+    { aggregate: 1, before_timestamp: toSec, limit: Math.min(1000, Math.ceil(windowSec / HOUR)), currency: "usd", token: token.contract_address },
+    { ttlSeconds: DAY },
+  );
+  sources.push(src(ohlcv));
+  return {
+    candles: (ohlcv.data.data?.attributes?.ohlcv_list ?? [])
+      .map((c) => ({ start: c[0], low: c[3], high: c[2] }))
+      .filter((c) => c.start + HOUR > fromSec && c.start <= toSec),
+    sources,
+  };
+}

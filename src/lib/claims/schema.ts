@@ -1,3 +1,5 @@
+import { priceRole } from "../check/rules";
+
 // Claim extraction format (guide section 5.2) and strict validation of
 // whatever the LLM returns. Anything that cannot be traced back to the
 // input text is rejected or set to null: we never keep invented data.
@@ -39,7 +41,7 @@ export interface RejectedClaim {
  * opinions and predictions can never be checked; facts without a number
  * ("listed on X", "partnership with Y") are facts this version does not check.
  */
-export const NOT_CHECKABLE_REASONS = ["opinion_or_prediction", "non_numeric_fact", "derivatives_market"] as const;
+export const NOT_CHECKABLE_REASONS = ["opinion_or_prediction", "non_numeric_fact", "derivatives_market", "price_level_analysis"] as const;
 
 /**
  * Futures, perpetuals, derivatives, open interest and funding are a different
@@ -52,6 +54,8 @@ export type NotCheckableReason = (typeof NOT_CHECKABLE_REASONS)[number];
 export interface NotCheckable {
   quote: string;
   reason: NotCheckableReason;
+  /** price_level_analysis only: the level, so the report can say how often the price touched it. */
+  level?: { value: number; token_mention: string | null; contract_address: string | null };
 }
 
 /**
@@ -240,6 +244,14 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
       result.warnings.push(`${id}: qualifier "${String(item.qualifier)}" has no matching word in the quote, set to "exact"`);
     }
 
+    if (metric === "price" && priceRole(quote, value) === "level_analysis") {
+      result.not_checkable = result.not_checkable ?? [];
+      if (!result.not_checkable.some((n) => n.quote === quote)) {
+        result.not_checkable.push({ quote, reason: "price_level_analysis", level: { value, token_mention: tokenMention, contract_address: contract } });
+      }
+      result.warnings.push("price claim moved to not_checkable: chart level (support, resistance, target), an interpretation");
+      continue;
+    }
     if (DERIVATIVES.test(quote) || OPEN_INTEREST_ABBR.test(quote)) {
       result.not_checkable = result.not_checkable ?? [];
       if (!result.not_checkable.some((n) => n.quote === quote)) result.not_checkable.push({ quote, reason: "derivatives_market" });

@@ -2,7 +2,7 @@
 // Pure functions only, no network. Step 5 (cross-check with CoinGecko) is in engine.ts.
 
 import type { Metric, Qualifier } from "../claims/schema";
-import { CONCLUDES_MAX_GAP_SECONDS, INDICATES_ONLY, MAX_GAP_SECONDS, TOLERANCES } from "./tolerances";
+import { PRICE_LEVEL_TOUCH_TOLERANCE, CONCLUDES_MAX_GAP_SECONDS, INDICATES_ONLY, MAX_GAP_SECONDS, TOLERANCES } from "./tolerances";
 
 /**
  * "differs_from_coingecko": used for volume instead of overstated/inaccurate, because
@@ -161,3 +161,72 @@ export function classify(
   };
 }
 
+
+// ---------- Price levels (real case 12/12/2026) ----------
+
+/** A past move that happened ("pulled back to $X", "reached $X", "recuou até"). */
+const PRICE_EVENT = /pull(?:ed|ing|s)? back|retrac|dipp?(?:ed|ing|s)? to|fell to|dropped to|slid to|reach(?:ed|es|ing)?|\bhit\b|touch(?:ed|es|ing)?|peak(?:ed)? at|topp?ed at|recuou|ca[ií]u (?:at[eé]|para)|chegou a|atingiu|tocou|bateu/;
+/** Chart analysis: support, resistance, target, zone. An interpretation, never checked. */
+const PRICE_ANALYSIS = /support|resistance|target|level|zone|towards|breakout|suporte|resist[eê]ncia|alvo|n[ií]vel|zona|rumo a/;
+
+/**
+ * The part of the quote that talks about this number: from the previous number or
+ * clause break to the next one. A long quote can hold several prices with different
+ * roles (real case: "reached above $0.25 ... pulling back towards $0.2411, leaving the $0.2337-level").
+ */
+export function clauseAround(quote: string, value?: number): string {
+  if (value === undefined || !Number.isFinite(value)) return quote;
+  const [int, frac] = String(value).split(".");
+  const m = new RegExp(`${int === "0" ? "0?" : int}${frac ? `[.,]${frac}` : ""}(?!\\d)`).exec(quote);
+  if (!m) return quote; // number written another way ("1.2B"): use the whole quote
+  const before = quote.slice(0, m.index);
+  const after = quote.slice(m.index + m[0].length);
+  // Start after the last clause break or the last other number, whichever is later.
+  let start = 0;
+  for (const b of before.matchAll(/[,;:!?]|\.\s|\d[\d.,]*\S*/g)) start = (b.index ?? 0) + b[0].length;
+  const end = after.search(/[,;!?]|\.\s|\d/);
+  return before.slice(start) + m[0] + (end >= 0 ? after.slice(0, end) : after);
+}
+
+/** How a price claim uses the number: a past move, a chart level, or the price at publication (null). */
+export function priceRole(quote: string, value?: number): "event" | "level_analysis" | null {
+  const q = clauseAround(quote, value).toLowerCase();
+  if (PRICE_EVENT.test(q)) return "event";
+  if (PRICE_ANALYSIS.test(q)) return "level_analysis";
+  return null;
+}
+
+/**
+ * A past move is checked against the lowest and highest hourly prices in the
+ * window before publication. Only "indicates": hourly data, and the exact moment is not stated.
+ */
+export function classifyPriceEvent(
+  claimed: number,
+  window: { low: number; high: number; days: number } | null,
+  qualifier: Qualifier = "exact",
+): Classification {
+  if (!window || window.low <= 0) return inconclusive("no_data_for_period", "CoinGecko has no hourly prices for the period before publication.");
+  const tol = TOLERANCES.price.value;
+  const { low, high, days } = window;
+  const within =
+    qualifier === "at_least" ? claimed <= high * (1 + tol) : qualifier === "at_most" ? claimed >= low * (1 - tol) : claimed >= low * (1 - tol) && claimed <= high * (1 + tol);
+  const real = claimed < low ? low : claimed > high ? high : claimed;
+  const rangeText = `CoinGecko hourly prices in the ${days} days before publication went from ${num(low)} to ${num(high)}.`;
+  if (within) {
+    return { verdict: "confirmed", inconclusive_reason: null, difference: pct((claimed - real) / real), explanation: `The price was in this range during the period. ${rangeText}` };
+  }
+  return { verdict: "inaccurate", inconclusive_reason: null, difference: pct((claimed - real) / real), explanation: `Outside the ${tol * 100}% tolerance of the period's range. ${rangeText}` };
+}
+
+/** Days (UTC) in which at least one hourly candle came within the touch tolerance of the level. Context only, no verdict. */
+export function countTouches(candles: { start: number; low: number; high: number }[], level: number, tol = PRICE_LEVEL_TOUCH_TOLERANCE) {
+  const days = new Set<number>();
+  let hours = 0;
+  for (const c of candles) {
+    if (c.low <= level * (1 + tol) && c.high >= level * (1 - tol)) {
+      hours++;
+      days.add(Math.floor(c.start / 86400));
+    }
+  }
+  return { touch_days: days.size, touch_hours: hours };
+}

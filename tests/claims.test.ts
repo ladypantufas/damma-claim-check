@@ -117,3 +117,15 @@ test("derivatives claims go to not_checkable, never compared", () => {
   assert.equal(r.claims[0].claimed_value, 136000000);
   assert.deepEqual(r.not_checkable, [{ quote: "WIF’s perpetual market volume has crossed $190 million.", reason: "derivatives_market" }]);
 });
+
+test("chart levels go to not_checkable with the level kept for context", () => {
+  const t = "WIF pulled back towards $0.2411, leaving the $0.2337-level beneath.";
+  const r = validateClaims({ claims: [
+    { id: "c1", quote: "leaving the $0.2337-level beneath", token_mention: "WIF", contract_address: null, metric: "price", claimed_value: 0.2337, qualifier: "exact", unit: "USD", period: null, claim_time: null },
+    { id: "c2", quote: "WIF pulled back towards $0.2411", token_mention: "WIF", contract_address: null, metric: "price", claimed_value: 0.2411, qualifier: "exact", unit: "USD", period: null, claim_time: null },
+  ], not_checkable: [] }, t);
+  assert.equal(r.claims.length, 1);
+  assert.equal(r.claims[0].claimed_value, 0.2411);
+  assert.deepEqual(r.not_checkable?.[0].level, { value: 0.2337, token_mention: "WIF", contract_address: null });
+  assert.equal(r.not_checkable?.[0].reason, "price_level_analysis");
+});
