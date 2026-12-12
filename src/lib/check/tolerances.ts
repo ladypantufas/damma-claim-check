@@ -1,0 +1,35 @@
+// All numbers that decide a verdict live in this one file (guide 5.3).
+// ESTIMATES: calibrate with the team's real test base (guide section 9).
+
+import type { Metric } from "../claims/schema";
+
+export const TOLERANCES: Record<Metric, { kind: "relative" | "points"; value: number }> = {
+  price: { kind: "relative", value: 0.02 }, // up to 2% relative difference
+  price_change_pct: { kind: "points", value: 3 }, // up to 3 percentage points
+  market_cap: { kind: "relative", value: 0.05 },
+  volume_24h: { kind: "relative", value: 0.15 }, // volume differs between sources
+  pool_liquidity: { kind: "relative", value: 0.15 },
+};
+
+/**
+ * Largest accepted distance (seconds) between the claim time and the data
+ * point used. Beyond it the verdict is Inconclusive: low_granularity.
+ */
+export const MAX_GAP_SECONDS: Record<Metric, number> = {
+  price: 2 * 3600,
+  price_change_pct: 2 * 3600,
+  market_cap: 2 * 3600,
+  volume_24h: 2 * 3600,
+  pool_liquidity: 2 * 3600, // CoinGecko only has current liquidity: older claims cannot be checked
+};
+
+/** Accepted ways of writing a period for price_change_pct, in seconds. */
+export function periodSeconds(period: string | null): number | null {
+  if (!period) return null;
+  const s = period.toLowerCase().trim();
+  if (/^(24 ?h|1 ?d|day|dia|today|hoje|24 hours|24 horas)$/.test(s)) return 86400;
+  if (/^(7 ?d|week|semana|1 ?w|7 days|7 dias)$/.test(s)) return 7 * 86400;
+  const m = s.match(/^(\d+)\s*(h|hours?|horas?|d|days?|dias?)$/);
+  if (!m) return null;
+  return Number(m[1]) * (m[2].startsWith("h") ? 3600 : 86400);
+}
