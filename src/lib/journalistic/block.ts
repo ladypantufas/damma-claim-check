@@ -55,11 +55,3 @@ export function journalisticBlock(facts: FactStatement[], attributed: Attributed
     not_run: NOT_RUN,
   };
 }
-
-/**
- * Step 4 router: a text with numeric crypto market claims, or a Solana token identified
- * in it, goes to the News block (CoinGecko). Any other text goes to the journalistic block.
- */
-export function routeTopicBlock(marketClaims: number, tokensFound: number): "news" | "journalistic" {
-  return marketClaims > 0 || tokensFound > 0 ? "news" : "journalistic";
-}

@@ -16,10 +16,10 @@ export interface TrackRecord {
 export async function trackRecord(kind: "outlet" | "author", value: string, excludeReportId: string): Promise<TrackRecord> {
   const db = await getDb();
   const col = kind === "outlet" ? "outlet" : "author_handle"; // fixed column names, never user input
-  const [{ n }] = await db.all<{ n: number | string }>(`SELECT COUNT(*) AS n FROM reports WHERE ${col} = ? AND report_id <> ?`, [value, excludeReportId]);
+  const [{ n }] = await db.all<{ n: number | string }>(`SELECT COUNT(*) AS n FROM reports WHERE LOWER(${col}) = LOWER(?) AND report_id <> ?`, [value, excludeReportId]);
   const rows = await db.all<{ verdict: string; n: number | string }>(
     `SELECT c.verdict AS verdict, COUNT(*) AS n FROM claims c JOIN reports r ON r.report_id = c.report_id
-     WHERE r.${col} = ? AND r.report_id <> ? GROUP BY c.verdict`,
+     WHERE LOWER(r.${col}) = LOWER(?) AND r.report_id <> ? GROUP BY c.verdict`,
     [value, excludeReportId],
   );
   const verdicts = Object.fromEntries(rows.map((x) => [x.verdict, Number(x.n)]));

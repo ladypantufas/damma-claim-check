@@ -7,6 +7,7 @@ import { revalidateReviewed } from "@/lib/claims/review";
 import { CoinGeckoError } from "@/lib/coingecko/client";
 import { runProvenance } from "@/lib/provenance";
 import { buildReport } from "@/lib/report/build";
+import { BLOCK_NAMES } from "@/lib/report/blocks";
 import { findReportByInput, inputHash, saveReport } from "@/lib/report/store";
 
 const MAX_CHARS = 15000; // long articles (real case 12/12/2026: 8,591 characters)
@@ -21,7 +22,10 @@ export async function POST(request: Request) {
   const publishedAt = str(body?.published_at);
   if (publishedAt && Number.isNaN(Date.parse(publishedAt))) return Response.json({ error: "Invalid publication time." }, { status: 400 });
 
-  const input = { text, author_handle: str(body?.author_handle), published_at: publishedAt, article_url: str(body?.article_url) };
+  // Optional per-analysis switch: { "blocks": { "news": false } }. Only known block names, only false counts.
+  const rawBlocks = (body?.blocks ?? {}) as Record<string, unknown>;
+  const blocks = Object.fromEntries(BLOCK_NAMES.filter((b) => rawBlocks[b] === false).map((b) => [b, false]));
+  const input = { text, author_handle: str(body?.author_handle), published_at: publishedAt, article_url: str(body?.article_url), ...(Object.keys(blocks).length ? { blocks } : {}) };
   try {
     const { claims } = revalidateReviewed(body.claims, text);
     // Same input already analyzed: return it, no model quota spent.
@@ -31,7 +35,7 @@ export async function POST(request: Request) {
     const extraction = await extractClaims(text); // step 1 (cached)
     const provenance = await runProvenance({ ...input, contract_addresses: claims.map((c) => c.contract_address ?? "").filter(Boolean) }); // steps 2 and 3
     const stored = await buildReport(input, extraction, claims, provenance); // steps 4, 5 and 6
-    await saveReport(stored, hash, stored.report.steps.step4_topic_block);
+    await saveReport(stored, hash, stored.report.steps.step4_blocks.run);
     return Response.json({ report_id: stored.report.report_id, sha256: stored.sha256 });
   } catch (e) {
     if (e instanceof ExtractionError) return Response.json({ error: e.message, kind: e.kind }, { status: e.kind === "rate_limited" ? 429 : 502 });

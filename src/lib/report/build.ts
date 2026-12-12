@@ -10,7 +10,10 @@ import { checkClaim, levelContext, type CheckedClaim, type Verdict } from "../ch
 import { CONCLUDES_MAX_GAP_SECONDS, MAX_GAP_SECONDS, PRICE_LEVEL_TOUCH_TOLERANCE, PRICE_LEVEL_WINDOW_SECONDS, TOLERANCES } from "../check/tolerances";
 import type { ProvenanceResult } from "../provenance";
 import { canonicalJson, sha256Hex } from "./canonical";
-import { journalisticBlock, routeTopicBlock } from "../journalistic/block";
+import { journalisticBlock, type JournalisticBlock } from "../journalistic/block";
+import { blocksLabel, defaultBlocks, planBlocks, reputationalBlock, synthesis, type BlockConfig, type BlockName, type BlockPlan, type ReputationalBlock } from "./blocks";
+import { outletOf } from "./store";
+import { trackRecord, type TrackRecord } from "./track-record";
 
 export const REPORT_VERSION = "damma-claimcheck-v1";
 export const DISCLAIMER = "Not investment advice. This report verifies factual claims against market data only.";
@@ -21,6 +24,8 @@ export interface ReportInput {
   author_handle: string | null;
   published_at: string | null;
   article_url: string | null;
+  /** Optional: switch thematic blocks off for this analysis (see blocks.ts). */
+  blocks?: BlockConfig;
 }
 
 export interface StoredReport {
@@ -38,7 +43,7 @@ function methodText(): string {
     "Step 1: two language models list the numeric market claims in the text at the same time; a claim found by both is stronger, a claim found by one only is marked for review; every quote must be found in the text, and the person reviews the claims.",
     "Step 2: the pasted text is compared with the linked page (sentences and numbers); a separate model call flags sentences that may come from another context; conclusions stated as fact without supporting data are flagged.",
     "Step 3: statements attributed to people or organizations are listed with the name and role as written; a speaker who is a partner, founder, executive or spokesperson of a company in the text, or the company itself, is marked as an interested source. The author handle is compared with the official X/Twitter account CoinGecko lists for the token; links are classified as primary or secondary; conflict-of-interest statements are found with a fixed phrase list; the article byline is compared with the page metadata.",
-    "Step 4: a text with crypto market claims or a Solana token goes to the News block; any other text goes to the journalistic block, which lists up to 5 verifiable factual statements and the source the text gives for each (published fact-checks, evidence and verdict are not run in this version).",
+    "Step 4: the thematic blocks run together and complement each other. The journalistic block always runs: it lists up to 5 general factual statements and the source the text gives for each (published fact-checks, evidence and verdict are not run in this version). The News block runs when the text has crypto market numbers or a Solana token. The reputational block counts earlier reports from the same outlet or author in this database; it is not a rating. Each block can be switched off per analysis.",
     `Step 4 (News block rules): tolerances ${tol}. Volume outside tolerance is reported as a difference, not an error. Derivatives, chart levels, opinions and predictions are not checked. A past price move is compared with the hourly range of the ${PRICE_LEVEL_WINDOW_SECONDS / 3600} hours before publication.`,
     `Step 5: values are taken from CoinGecko at the publication time. Data more than ${MAX_GAP_SECONDS.price / 3600} hours away is inconclusive. A result "concludes" only with a single data point within ${CONCLUDES_MAX_GAP_SECONDS / 60} minutes; otherwise it "indicates".`,
   ].join(" ");
@@ -64,6 +69,7 @@ function assemble(
   checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean; found_by_models: string[] })[],
   notCheckable: (NotCheckable & { level_context: unknown })[],
   check: { started_at: string; finished_at: string },
+  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null },
 ) {
   const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
   const { integrity, authorship } = provenance;
@@ -114,11 +120,17 @@ function assemble(
         tokens: provenance.tokens,
         token_errors: provenance.token_errors,
       },
-      step4_topic_block: routeTopicBlock(reviewed.length, provenance.tokens.length),
-      step4_journalistic_block:
-        routeTopicBlock(reviewed.length, provenance.tokens.length) === "journalistic"
-          ? journalisticBlock(authorship.statements?.facts ?? [], authorship.statements?.attributed ?? [], authorship.sources)
-          : null,
+      step4_blocks: {
+        plan: step4.plan,
+        run: blocksLabel(step4.plan),
+        synthesis: synthesis(step4.plan, {
+          news: { checked: checked.length, confirmed: count("confirmed"), not_confirmed: checked.length - count("confirmed") },
+          journalistic: step4.journalistic ? { facts: step4.journalistic.facts.length, with_source: step4.journalistic.facts.filter((f) => f.source_in_text).length } : undefined,
+          reputational: step4.reputational ? { earlier_reports: step4.reputational.records.reduce((a, t) => a + t.earlier_reports, 0) } : undefined,
+        }),
+      },
+      step4_journalistic_block: step4.journalistic,
+      step4_reputational_block: step4.reputational,
       step4_news_block: {
         tolerances: TOLERANCES,
         price_level_window_seconds: PRICE_LEVEL_WINDOW_SECONDS,
@@ -146,6 +158,7 @@ interface Deps {
   level?: typeof levelContext;
   now?: () => Date;
   id?: () => string;
+  history?: (kind: "outlet" | "author", value: string, excludeReportId: string) => Promise<TrackRecord>;
 }
 
 /** Steps 4 and 5 for the reviewed claims, then the report. Steps 1 to 3 come in as results. */
@@ -156,10 +169,18 @@ export async function buildReport(
   provenance: ProvenanceResult,
   deps: Deps = {},
 ): Promise<StoredReport> {
-  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID } = deps;
+  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord } = deps;
+  const reportId = id();
+  const outlet = outletOf(input.article_url);
+  const plan = planBlocks(input.blocks ?? defaultBlocks(), {
+    marketClaims: reviewed.length,
+    tokens: provenance.tokens.length,
+    outlet,
+    author: input.author_handle,
+  });
   const started_at = now().toISOString();
   const checked = [];
-  for (const c of reviewed) {
+  for (const c of plan.news.run ? reviewed : []) {
     const r = reviewChanges(c, extraction.claims);
     checked.push({ ...(await check(c, input.published_at)), edited_in_review: r.edited, address_added_in_review: r.address_added, found_by_models: r.found_by });
   }
@@ -187,7 +208,24 @@ export async function buildReport(
     }
     notCheckable.push({ ...n, level_context: ctx });
   }
+  // Journalistic block: general facts that are not already market claims of the News block.
+  const st = provenance.authorship.statements;
+  const marketQuotes = plan.news.run ? reviewed.map((c) => c.quote) : [];
+  const facts = (st?.facts ?? []).filter((f) => !marketQuotes.some((q) => f.quote.includes(q) || q.includes(f.quote)));
+  const journalistic = plan.journalistic.run ? journalisticBlock(facts, st?.attributed ?? [], provenance.authorship.sources) : null;
+  // Reputational block: snapshot of the counters now; a database failure never blocks the report.
+  let reputational: ReputationalBlock | null = null;
+  if (plan.reputational.run) {
+    const records: TrackRecord[] = [];
+    try {
+      if (outlet) records.push(await history("outlet", outlet, reportId));
+      if (input.author_handle) records.push(await history("author", input.author_handle, reportId));
+    } catch {
+      plan.reputational = { run: false, reason: "the database could not be read" };
+    }
+    if (plan.reputational.run) reputational = reputationalBlock(records, now().toISOString());
+  }
   const finished_at = now().toISOString();
-  const report = assemble(id(), finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at });
+  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational });
   return { report, sha256: sha256Hex(canonicalJson(report)) };
 }

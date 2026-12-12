@@ -6,8 +6,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { loadReport, outletOf } from "@/lib/report/store";
-import { trackRecord, trackRecordText, type TrackRecord } from "@/lib/report/track-record";
+import { loadReport } from "@/lib/report/store";
 import type { StoredReport } from "@/lib/report/build";
 
 type Report = StoredReport["report"];
@@ -143,11 +142,6 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const h = headline(s);
   const notes = keepInMind(r);
   const notChecked = r.steps.step4_news_block.not_checkable;
-  const outlet = outletOf(r.input.article_url ?? null);
-  const history: (TrackRecord | null)[] = await Promise.all([
-    outlet ? trackRecord("outlet", outlet, r.report_id) : null,
-    r.input.author_handle ? trackRecord("author", r.input.author_handle, r.report_id) : null,
-  ]).catch(() => []);
 
   return (
     <div className="flex flex-1 flex-col">
@@ -256,17 +250,33 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
                 {a.interested_source && <span className="ml-2"><Status s="interested_source" /></span>}: <span className="italic">&ldquo;{a.quote}&rdquo;</span>
               </li>
             ))}
-            {history.filter((t): t is TrackRecord => t !== null).map((t) => (
-              <li key={t.kind}>Track record ({t.kind}): {trackRecordText(t)}</li>
-            ))}
             <li>Links in the text: {s3.sources.length === 0 ? "none" : ""}</li>
             {s3.sources.map((x) => <li key={x.ref} className="pl-4"><Status s={x.type} /> {x.ref} ({x.criterion})</li>)}
           </ul>
         </Section>
 
+        {r.steps.step4_blocks && (
+          <Section n={4} title="Thematic blocks, read together">
+            <ul className="flex flex-col gap-1 text-sm">
+              {r.steps.step4_blocks.synthesis.lines.map((l) => <li key={l}>{l}</li>)}
+            </ul>
+            <p className="text-sm">{r.steps.step4_blocks.synthesis.how_they_complement}</p>
+            <ul className="text-xs text-ink-soft">
+              {Object.entries(r.steps.step4_blocks.plan).filter(([, p]) => !p.run).map(([b, p]) => <li key={b}>{b} block did not run: {p.reason}.</li>)}
+            </ul>
+          </Section>
+        )}
+
+        {r.steps.step4_reputational_block && (
+          <Section n={4} title="Reputational block: track record">
+            <p className="text-sm">{r.steps.step4_reputational_block.verdict}</p>
+            <p className="text-xs text-ink-soft">{r.steps.step4_reputational_block.note} Counted on {r.steps.step4_reputational_block.as_of.slice(0, 10)}.</p>
+          </Section>
+        )}
+
         {r.steps.step4_journalistic_block && (
           <Section n={4} title="Journalistic block: factual statements">
-            <p className="text-sm text-ink-soft">This text has no crypto market numbers, so it went to the journalistic block. Each statement shows the source the text itself gives. Not checked against other sources in this version.</p>
+            <p className="text-sm text-ink-soft">General factual statements (market numbers are in the News block). Each one shows the source the text itself gives. Not checked against other sources in this version.</p>
             {r.steps.step4_journalistic_block.facts.length === 0 && <p className="text-sm text-ink-soft">No factual statements found.</p>}
             <ul className="flex flex-col gap-2 text-sm">
               {r.steps.step4_journalistic_block.facts.map((f) => (
@@ -282,7 +292,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
           </Section>
         )}
 
-        <Section n={4} title={r.steps.step4_journalistic_block ? "Statements not checked" : "News block: statements not checked"}>
+        <Section n={4} title="Statements not checked">
           {r.steps.step4_news_block.not_checkable.length === 0 && <p className="text-sm text-ink-soft">None.</p>}
           <ul className="flex flex-col gap-2 text-sm">
             {r.steps.step4_news_block.not_checkable.map((n) => (

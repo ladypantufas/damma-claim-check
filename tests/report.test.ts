@@ -36,7 +36,7 @@ test("report: steps in order, edits in review recorded, hash matches canonical J
   const t = new Date("2026-12-12T01:00:00.000Z");
   const r = await buildReport({ text: "x", author_handle: null, published_at: "2026-12-11T00:00:00Z", article_url: null }, extraction, [claim], provenance,
     { check: async () => checked, now: () => t, id: () => "00000000-0000-4000-8000-000000000000" });
-  assert.deepEqual(Object.keys(r.report.steps), ["step1_extraction", "step2_alterations", "step3_sources_and_authors", "step4_topic_block", "step4_journalistic_block", "step4_news_block", "step5_cross_check"]);
+  assert.deepEqual(Object.keys(r.report.steps), ["step1_extraction", "step2_alterations", "step3_sources_and_authors", "step4_blocks", "step4_journalistic_block", "step4_reputational_block", "step4_news_block", "step5_cross_check"]);
   assert.equal(r.report.steps.step1_extraction.claims_edited_in_review, 1); // 15 -> 12
   assert.equal(r.report.summary.confirmed, 1);
   assert.equal(r.report.summary.flags, 1);
@@ -44,6 +44,22 @@ test("report: steps in order, edits in review recorded, hash matches canonical J
   assert.deepEqual(r.report.steps.step4_news_block.not_checkable.map((n) => n.quote), ["JUP will 10x", "Best project ever."]); // merged, no duplicate
   assert.equal(r.sha256, sha256Hex(canonicalJson(JSON.parse(JSON.stringify(r.report)))));
   assert.match(r.report.disclaimer, /Not investment advice/);
+  assert.equal(r.report.steps.step4_blocks.run, "news+journalistic"); // no link or author: reputational does not run
+  assert.match(r.report.steps.step4_blocks.synthesis.lines[0], /^News block: 1 market claim/);
+});
+
+test("report: blocks combine; reputational snapshot; a block switched off does not run", async () => {
+  const checked = { ...claim, verdict: "confirmed", evidence_strength: "concludes", data_sources: [] } as unknown as CheckedClaim;
+  const history = async (kind: "outlet" | "author", value: string) => ({ kind, value, earlier_reports: 2, claims_checked: 3, verdicts: { confirmed: 3 } });
+  const input = { text: "x", author_handle: "@a", published_at: "2026-12-11T00:00:00Z", article_url: "https://news.example.com/p" };
+  const all = await buildReport(input, extraction, [claim], provenance, { check: async () => checked, history });
+  assert.equal(all.report.steps.step4_blocks.run, "news+journalistic+reputational");
+  assert.equal(all.report.steps.step4_reputational_block?.records.length, 2);
+  assert.match(all.report.steps.step4_blocks.synthesis.how_they_complement, /one does not change another/);
+  const off = await buildReport({ ...input, blocks: { news: false, reputational: false } }, extraction, [claim], provenance, { check: async () => checked, history });
+  assert.equal(off.report.steps.step4_blocks.run, "journalistic");
+  assert.equal(off.report.steps.step5_cross_check.claims.length, 0);
+  assert.equal(off.report.steps.step4_reputational_block, null);
 });
 
 import { reviewChanges } from "../src/lib/claims/review";
