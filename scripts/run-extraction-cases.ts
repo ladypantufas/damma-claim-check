@@ -28,7 +28,11 @@ async function main() {
   for (const c of cases) {
     const out = await extractClaims(c.text, { fresh: true });
     const problems: string[] = [];
-    if (out.claims.length !== c.expected.length) problems.push(`expected ${c.expected.length} claims, got ${out.claims.length}`);
+    // Cross-check: extra claims found by one model only are flagged for review, not errors.
+    const extra = out.claims.filter((x) => !c.expected.some((e) => e.metric === x.metric && close(x.claimed_value, e.claimed_value)));
+    const unflagged = extra.filter((x) => (x.found_by?.length ?? 2) > 1);
+    if (unflagged.length) problems.push(`${unflagged.length} extra claim(s) not flagged for review`);
+    if (extra.length) console.log(`  ${c.id}: ${extra.length} extra claim(s) flagged for review (${extra.map((x) => x.claimed_value).join(", ")})`);
     for (const exp of c.expected) {
       const hit = out.claims.find((x) => x.metric === exp.metric && close(x.claimed_value, exp.claimed_value));
       if (!hit) { problems.push(`missing ${exp.metric}=${exp.claimed_value}`); continue; }

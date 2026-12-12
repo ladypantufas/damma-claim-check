@@ -50,6 +50,6 @@ import { reviewChanges } from "../src/lib/claims/review";
 test("review: claims sharing one quote are matched by value; added address is not an edit", () => {
   const a = { ...claim, contract_address: null, claimed_value: 17.5 };
   const b = { ...claim, contract_address: null, claimed_value: 23, period: "7d" };
-  assert.deepEqual(reviewChanges({ ...b, contract_address: "X" }, [a, b]), { edited: false, address_added: true });
-  assert.deepEqual(reviewChanges({ ...b, claimed_value: 25 }, [a, b]), { edited: true, address_added: false });
+  assert.deepEqual(reviewChanges({ ...b, contract_address: "X" }, [a, b]), { edited: false, address_added: true, found_by: [] });
+  assert.deepEqual(reviewChanges({ ...b, claimed_value: 25 }, [a, b]), { edited: true, address_added: false, found_by: [] });
 });

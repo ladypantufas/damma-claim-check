@@ -34,7 +34,7 @@ function methodText(): string {
     .map(([m, t]) => `${m} ${t.kind === "points" ? `${t.value} percentage points` : pct(t.value)}`)
     .join(", ");
   return [
-    "Step 1: a language model lists the numeric market claims in the text; every quote must be found in the text, and the person reviews the claims.",
+    "Step 1: two language models list the numeric market claims in the text at the same time; a claim found by both is stronger, a claim found by one only is marked for review; every quote must be found in the text, and the person reviews the claims.",
     "Step 2: the pasted text is compared with the linked page (sentences and numbers); a separate model call flags sentences that may come from another context; conclusions stated as fact without supporting data are flagged.",
     "Step 3: statements attributed to people or organizations are listed with the name and role as written; a speaker who is a partner, founder, executive or spokesperson of a company in the text, or the company itself, is marked as an interested source. The author handle is compared with the official X/Twitter account CoinGecko lists for the token; links are classified as primary or secondary; conflict-of-interest statements are found with a fixed phrase list; the article byline is compared with the page metadata.",
     `Step 4 (News block rules): tolerances ${tol}. Volume outside tolerance is reported as a difference, not an error. Derivatives, chart levels, opinions and predictions are not checked. A past price move is compared with the hourly range of the ${PRICE_LEVEL_WINDOW_SECONDS / 3600} hours before publication.`,
@@ -59,7 +59,7 @@ function assemble(
   extraction: Extraction,
   reviewed: Claim[],
   provenance: ProvenanceResult,
-  checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean })[],
+  checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean; found_by_models: string[] })[],
   notCheckable: (NotCheckable & { level_context: unknown })[],
   check: { started_at: string; finished_at: string },
 ) {
@@ -90,6 +90,10 @@ function assemble(
         claims_after_review: reviewed.length,
         claims_edited_in_review: checked.filter((c) => c.edited_in_review).length,
         contract_addresses_added_in_review: checked.filter((c) => c.address_added_in_review).length,
+        cross_check: {
+          found_by_both_models: checked.filter((c) => c.found_by_models.length >= 2).length,
+          found_by_one_model: checked.filter((c) => c.found_by_models.length === 1).length,
+        },
         discarded_by_validation: extraction.rejected.length,
       },
       step2_alterations: {
@@ -150,7 +154,7 @@ export async function buildReport(
   const checked = [];
   for (const c of reviewed) {
     const r = reviewChanges(c, extraction.claims);
-    checked.push({ ...(await check(c, input.published_at)), edited_in_review: r.edited, address_added_in_review: r.address_added });
+    checked.push({ ...(await check(c, input.published_at)), edited_in_review: r.edited, address_added_in_review: r.address_added, found_by_models: r.found_by });
   }
 
   const addressFor = (mention: string | null) => {

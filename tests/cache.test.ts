@@ -1,4 +1,5 @@
 process.env.GROQ_FALLBACK = "off"; // these tests are about Gemini alone
+process.env.CROSS_CHECK = "off"; // these tests cover the Gemini path
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync } from "node:fs";

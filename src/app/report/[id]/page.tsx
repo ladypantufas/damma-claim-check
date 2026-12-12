@@ -114,6 +114,8 @@ function ClaimCard({ c }: { c: CheckedClaim }) {
           <p>CoinGecko now (context only): {fmt(c.coingecko_value_now, c.unit)}</p>
           {c.evidence_strength && <p>Evidence {c.evidence_strength}.</p>}
           {c.edited_in_review && <p className="text-warn">This claim was edited by the person in review.</p>}
+          {c.found_by_models?.length === 1 && <p className="text-warn">Found by one of the two models only.</p>}
+          {(c.found_by_models?.length ?? 0) >= 2 && <p>Found by both models.</p>}
           {c.evidence_note && <p>{c.evidence_note}</p>}
         </div>
       </details>

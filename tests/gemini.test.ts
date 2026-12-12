@@ -1,5 +1,6 @@
 // Retry on Gemini rate limit (429). fetch is replaced; no network.
 process.env.GROQ_FALLBACK = "off"; // these tests are about Gemini alone
+process.env.CROSS_CHECK = "off"; // these tests cover the Gemini path
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { extractClaims, ExtractionError } from "../src/lib/claims/gemini";

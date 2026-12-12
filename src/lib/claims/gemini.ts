@@ -2,7 +2,7 @@
 // REST shape from ai.google.dev/gemini-api/docs/generate-content/structured-output (read 12/12/2026).
 
 import { buildExtractionPrompt } from "./prompt";
-import { CLAIMS_JSON_SCHEMA, validateClaims, type ValidationResult } from "./schema";
+import { CLAIMS_JSON_SCHEMA, validateClaims, type Claim, type ValidationResult } from "./schema";
 import { cacheGet, cacheKey, cacheSet } from "./cache";
 import { createHash } from "node:crypto";
 import { callGroq, groqEnabled } from "./groq";
@@ -41,7 +41,7 @@ const inFlight = new Map<string, Promise<Extraction>>();
  * (used by the test runner to measure the model itself).
  */
 export async function extractClaims(text: string, { fresh = false }: { fresh?: boolean } = {}): Promise<Extraction> {
-  const model = geminiModel();
+  const model = crossCheckEnabled() ? CROSS_CHECK_MODELS.join("+") : geminiModel();
   const key = cacheKey({ model, promptVersion: PROMPT_VERSION, text });
   if (!fresh) {
     const cached = await cacheGet<Extraction>(key);
@@ -49,7 +49,7 @@ export async function extractClaims(text: string, { fresh = false }: { fresh?: b
     const pending = inFlight.get(key);
     if (pending) return pending;
   }
-  const call = callWithFallback(text, model)
+  const call = (crossCheckEnabled() ? crossCheck(text) : callWithFallback(text, model))
     .then((r) => ({ ...r, prompt_version: PROMPT_VERSION }))
     .then(async (result) => {
       await cacheSet(key, result);
@@ -58,6 +58,65 @@ export async function extractClaims(text: string, { fresh = false }: { fresh?: b
     .finally(() => inFlight.delete(key));
   inFlight.set(key, call);
   return call;
+}
+
+/**
+ * Cross-check (approved by the team 12/12/2026): two models extract at the same time
+ * (separate free quotas on Groq). Claims found by both are stronger; claims found by
+ * one only are marked for the person's review. If both fail, Gemini answers.
+ * Measured 12/12/2026: gpt-oss-120b 10/10 synthetic cases, Qwen 7/10 (wrong sign twice),
+ * but each missed claims the other found on real texts. CROSS_CHECK=off goes back to Gemini first.
+ */
+export const CROSS_CHECK_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"];
+const crossCheckEnabled = () => process.env.CROSS_CHECK?.trim().toLowerCase() !== "off";
+
+// Metric and value only: models write the token differently ("$BONK", "BONK", null).
+const claimKey = (c: Claim) => `${c.metric}:${Number(c.claimed_value.toPrecision(6))}`;
+
+/** Union of two extractions. Pure, tested. */
+export function mergeExtractions(results: { model: string; r: ValidationResult }[]): ValidationResult {
+  const claims: Claim[] = [];
+  const byKey = new Map<string, Claim>();
+  for (const { model, r } of results) {
+    for (const c of r.claims) {
+      const k = claimKey(c);
+      const seen = byKey.get(k);
+      if (seen) {
+        if (!seen.found_by?.includes(model)) seen.found_by = [...(seen.found_by ?? []), model];
+        if (!seen.contract_address && c.contract_address) seen.contract_address = c.contract_address;
+        if (!seen.period && c.period) seen.period = c.period;
+        continue;
+      }
+      const copy = { ...c, found_by: [model] };
+      byKey.set(k, copy);
+      claims.push(copy);
+    }
+  }
+  const unique = <T extends { quote: string }>(xs: T[]) => xs.filter((x, i) => xs.findIndex((y) => y.quote === x.quote) === i);
+  return {
+    claims: claims.map((c, i) => ({ ...c, id: `c${i + 1}` })),
+    not_checkable: unique(results.flatMap(({ r }) => r.not_checkable ?? [])),
+    context_flags: unique(results.flatMap(({ r }) => r.context_flags ?? [])),
+    rejected: results.flatMap(({ r }) => r.rejected),
+    warnings: results.flatMap(({ model, r }) => r.warnings.map((w) => `${model}: ${w}`)),
+  };
+}
+
+async function crossCheck(text: string): Promise<Extraction> {
+  const settled = await Promise.allSettled(CROSS_CHECK_MODELS.map((m) => callGroq(text, m)));
+  const ok = settled.flatMap((s, i) => (s.status === "fulfilled" ? [{ model: `groq:${CROSS_CHECK_MODELS[i]}`, r: s.value }] : []));
+  const failed = settled.flatMap((s, i) => (s.status === "rejected" ? [`${CROSS_CHECK_MODELS[i]}: ${(s.reason as Error).message.slice(0, 120)}`] : []));
+  if (ok.length === 0) {
+    const r = await callWithFallback(text, geminiModel()); // reserve
+    return { ...r, fallback_reason: `Cross-check models failed (${failed.join("; ")}).${r.fallback_reason ? " " + r.fallback_reason : ""}` };
+  }
+  return {
+    ...mergeExtractions(ok),
+    model: ok.map((o) => o.model).join("+"),
+    extracted_at: new Date().toISOString(),
+    cache_hit: false,
+    ...(failed.length ? { fallback_reason: `Only one model answered (${failed.join("; ")}).` } : {}),
+  };
 }
 
 /**

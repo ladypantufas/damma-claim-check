@@ -27,10 +27,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const RETRY_WAITS_MS = [10_000, 30_000];
 
 /** Retries on 429 (tokens per minute), waiting what Groq asks for, capped at 30 s. */
-export async function callGroq(text: string): Promise<ValidationResult & { model: string }> {
+export async function callGroq(text: string, model: string = groqModel()): Promise<ValidationResult & { model: string }> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await callGroqOnce(text);
+      return await callGroqOnce(text, model);
     } catch (e) {
       if (!(e instanceof GroqError) || e.status !== 429 || attempt >= RETRY_WAITS_MS.length) throw e;
       await sleep(Math.min(e.waitMs ?? RETRY_WAITS_MS[attempt], 30_000));
@@ -38,8 +38,7 @@ export async function callGroq(text: string): Promise<ValidationResult & { model
   }
 }
 
-async function callGroqOnce(text: string): Promise<ValidationResult & { model: string }> {
-  const model = groqModel();
+async function callGroqOnce(text: string, model: string): Promise<ValidationResult & { model: string }> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   const key = process.env.GROQ_API_KEY;
   if (key) headers.authorization = `Bearer ${key}`;

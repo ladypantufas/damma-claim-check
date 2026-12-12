@@ -29,6 +29,8 @@ export interface Claim {
   unit: Unit;
   period: string | null;
   claim_time: string | null;
+  /** Which models found this claim (cross-check). One model only = the person should review it. */
+  found_by?: string[];
 }
 
 export interface RejectedClaim {

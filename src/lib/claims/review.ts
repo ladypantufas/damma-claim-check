@@ -28,7 +28,7 @@ export function revalidateReviewed(items: unknown[], text: string): { claims: Cl
  * the same quote. Adding a missing contract address is recorded apart: it identifies
  * the token and does not change what the text says.
  */
-export function reviewChanges(c: Claim, extracted: Claim[]): { edited: boolean; address_added: boolean } {
+export function reviewChanges(c: Claim, extracted: Claim[]): { edited: boolean; address_added: boolean; found_by: string[] } {
   // Several claims can share one quote ("up 17.5% to $0.2383, 23% in 7 days"): look for an identical one.
   const same = (o: Claim) =>
     o.quote === c.quote &&
@@ -39,6 +39,6 @@ export function reviewChanges(c: Claim, extracted: Claim[]): { edited: boolean; 
     (o.token_mention ?? null) === (c.token_mention ?? null) &&
     (!o.contract_address || o.contract_address === c.contract_address);
   const o = extracted.find(same);
-  if (!o) return { edited: true, address_added: false };
-  return { edited: false, address_added: !o.contract_address && !!c.contract_address };
+  if (!o) return { edited: true, address_added: false, found_by: [] };
+  return { edited: false, address_added: !o.contract_address && !!c.contract_address, found_by: o.found_by ?? [] };
 }

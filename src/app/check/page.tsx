@@ -166,7 +166,12 @@ export default function CheckPage() {
             {claims.map((c, i) => (
               <div key={c.id} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
                 <div className="flex items-start justify-between gap-4">
-                  <blockquote className="border-l-4 border-accent pl-3 italic">&ldquo;{c.quote}&rdquo;</blockquote>
+                  <div className="flex flex-col gap-1">
+                    <blockquote className="border-l-4 border-accent pl-3 italic">&ldquo;{c.quote}&rdquo;</blockquote>
+                    {c.found_by?.length === 1 && (
+                      <p className="text-sm text-warn">Only one of the two models found this. Check the number and the sign before keeping it.</p>
+                    )}
+                  </div>
                   <button onClick={() => remove(i)} className="text-sm text-warn underline">
                     Remove
                   </button>
