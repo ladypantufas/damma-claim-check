@@ -62,7 +62,36 @@ interface GenerateResponse {
   candidates?: { content?: { parts?: { text?: string }[] } }[];
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits before each new try after a 429 (rate limit). Two retries, then the error goes to the person. */
+const RETRY_WAITS_MS = [3_000, 10_000];
+
+/** Seconds from a Retry-After header, or null. Capped so one request never hangs for long. */
+function retryAfterMs(res: Response): number | null {
+  const s = Number(res.headers.get("retry-after"));
+  return Number.isFinite(s) && s > 0 ? Math.min(s * 1000, 30_000) : null;
+}
+
 async function callModel(text: string, model: string): Promise<Extraction> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await callModelOnce(text, model);
+    } catch (e) {
+      if (!(e instanceof RateLimited) || attempt >= RETRY_WAITS_MS.length) {
+        throw e instanceof RateLimited ? new ExtractionError("rate_limited", "Language model rate limit reached. Try again in a minute.") : e;
+      }
+      await sleep(e.waitMs ?? RETRY_WAITS_MS[attempt]);
+    }
+  }
+}
+
+class RateLimited extends Error {
+  constructor(public waitMs: number | null) {
+    super("rate_limited");
+  }
+}
+
+async function callModelOnce(text: string, model: string): Promise<Extraction> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   const key = process.env.GEMINI_API_KEY;
   if (key) headers["x-goog-api-key"] = key;
@@ -88,7 +117,7 @@ async function callModel(text: string, model: string): Promise<Extraction> {
   }
 
   if (res.status === 401 || res.status === 403) throw new ExtractionError("auth", "Language model API key missing or not allowed.");
-  if (res.status === 429) throw new ExtractionError("rate_limited", "Language model rate limit reached. Try again in a minute.");
+  if (res.status === 429) throw new RateLimited(retryAfterMs(res));
   if (!res.ok) {
     const detail = (await res.text().catch(() => "")).slice(0, 300);
     throw new ExtractionError("bad_response", `Language model returned HTTP ${res.status}. ${detail}`);

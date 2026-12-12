@@ -67,3 +67,16 @@ test("bad top-level shape is reported, not thrown", () => {
   assert.equal(r.claims.length, 0);
   assert.equal(r.rejected[0].reason, "response_not_in_expected_format");
 });
+
+// ---------- Qualifier must be backed by a word in the quote ----------
+import { qualifierFromQuote } from "../src/lib/claims/schema";
+test("qualifier comes from the quote, not from the model alone", () => {
+  assert.equal(qualifierFromQuote("at_least", "RAY Up Over 21% in 24 Hours"), "at_least");
+  assert.equal(qualifierFromQuote("at_least", "Clears $1"), "at_least");
+  assert.equal(qualifierFromQuote("at_least", "subiu mais de 20%"), "at_least");
+  assert.equal(qualifierFromQuote("at_most", "caiu até 5%"), "at_most");
+  assert.equal(qualifierFromQuote("approximate", "Gains Nearly 5%"), "approximate");
+  assert.equal(qualifierFromQuote("at_least", "RAY up 21%"), "exact"); // no word: model is overruled
+  assert.equal(qualifierFromQuote("at_least", "overall up 5%"), "exact"); // "overall" is not "over"
+  assert.equal(qualifierFromQuote(undefined, "Over 5%"), "exact"); // old claims without the field
+});

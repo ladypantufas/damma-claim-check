@@ -19,11 +19,14 @@ for (const c of cases) {
   const entry = { ...c, extract_status: ex.status, extracted: ex.json.claims ?? [], extract_error: ex.json.error ?? null, without_address: null, with_address: null };
   if (ex.status === 200 && entry.extracted.length) {
     entry.without_address = await post("/api/check", { text: c.text, claims: entry.extracted, published_at: c.published_at });
-    const withAddr = entry.extracted.map((cl) => ({ ...cl, contract_address: c.contract_address_added_in_review }));
+    // Only claims about this case's token get its address (a claim about WLFI must not get TRUMP's).
+    const names = (c.token_names ?? []).map((n) => n.toLowerCase());
+    const isThisToken = (cl) => names.some((n) => (cl.token_mention ?? "").toLowerCase().includes(n));
+    const withAddr = entry.extracted.map((cl) => (isThisToken(cl) ? { ...cl, contract_address: c.contract_address_added_in_review } : cl));
     entry.with_address = await post("/api/check", { text: c.text, claims: withAddr, published_at: c.published_at });
   }
   report.push(entry);
-  const line = (r) => r?.json?.results?.map((x) => `${x.metric}=${x.claimed_value}${x.period ? "/" + x.period : ""} -> ${x.verdict}${x.inconclusive_reason ? " (" + x.inconclusive_reason + ")" : ""}${x.coingecko_value_at_publication != null ? " real=" + Number(x.coingecko_value_at_publication).toPrecision(4) : ""}${x.difference ? " diff=" + x.difference : ""}`).join("; ") ?? r?.json?.error ?? "-";
+  const line = (r) => r?.json?.results?.map((x) => `${x.metric}=${x.qualifier && x.qualifier !== "exact" ? x.qualifier + ":" : ""}${x.claimed_value}${x.period ? "/" + x.period : ""} -> ${x.verdict}${x.inconclusive_reason ? " (" + x.inconclusive_reason + ")" : ""}${x.coingecko_value_at_publication != null ? " real=" + Number(x.coingecko_value_at_publication).toPrecision(4) : ""}${x.difference ? " diff=" + x.difference : ""}`).join("; ") ?? r?.json?.error ?? "-";
   console.log(`\n${c.published_at} | ${c.text}\n  extracted: ${entry.extracted.length} (${ex.status})\n  sem endereço: ${line(entry.without_address)}\n  com endereço: ${line(entry.with_address)}`);
 }
 console.log("\nJSON:" + JSON.stringify(report));

@@ -1,13 +1,14 @@
 // Claim checking rules (guide 5.3). `classify` is pure and fully tested;
 // `checkClaim` fetches the CoinGecko data and calls it.
 
-import type { Claim, Metric } from "../claims/schema";
+import type { Claim, Metric, Qualifier } from "../claims/schema";
 import { MAX_GAP_SECONDS, TOLERANCES, periodSeconds } from "./tolerances";
 
 export type Verdict = "confirmed" | "overstated" | "inaccurate" | "inconclusive";
 export type InconclusiveReason =
   | "ambiguous_token"
   | "missing_time"
+  | "missing_period"
   | "metric_unavailable"
   | "no_data_for_period"
   | "low_granularity";
@@ -17,6 +18,8 @@ export interface Observed {
   value: number;
   /** Largest distance in seconds between the claim time and the data point(s) used. */
   gap_seconds: number;
+  /** Price only: lowest and highest price traded around the claim time. */
+  range?: { low: number; high: number };
 }
 
 export interface Classification {
@@ -29,6 +32,7 @@ export interface Classification {
 
 const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
 const pp = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(1)} pp`;
+const num = (x: number) => (Math.abs(x) >= 1000 ? x.toLocaleString("en-US", { maximumFractionDigits: 0 }) : String(Number(x.toPrecision(4))));
 
 export const inconclusive = (reason: InconclusiveReason, explanation: string): Classification => ({
   verdict: "inconclusive",
@@ -37,20 +41,39 @@ export const inconclusive = (reason: InconclusiveReason, explanation: string): C
   explanation,
 });
 
+const QUALIFIER_TEXT: Record<Qualifier, string> = {
+  exact: "",
+  approximate: " (stated as approximate)",
+  at_least: " (stated as a minimum, e.g. \"over\")",
+  at_most: " (stated as a maximum, e.g. \"under\")",
+};
+
 /**
  * Out-of-tolerance claims are "overstated" only when the direction clearly
  * favors the text's story. Otherwise "inaccurate" (golden rule: no false accusations).
  * - price_change_pct: same direction as the real move, but bigger.
  * - market_cap, volume_24h, pool_liquidity: claimed value is bigger than real.
  * - price: no clear favorable direction, so never "overstated".
+ * - "at_most" claims ("under X") that fail say less than reality: never "overstated".
  */
-function favorsNarrative(metric: Metric, claimed: number, real: number): boolean {
+function favorsNarrative(metric: Metric, claimed: number, real: number, qualifier: Qualifier): boolean {
+  if (qualifier === "at_most") return false;
   if (metric === "price_change_pct") return Math.sign(claimed) === Math.sign(real) && Math.abs(claimed) > Math.abs(real);
   if (metric === "price") return false;
   return claimed > real;
 }
 
-export function classify(metric: Metric, claimed: number, observed: Observed | null): Classification {
+/**
+ * Decide one claim. `qualifier` comes from the text ("over 21%" is a minimum,
+ * not an exact value). Price uses the low-high range around the claim time
+ * when known, so a short peak inside the hour is not read as an error.
+ */
+export function classify(
+  metric: Metric,
+  claimed: number,
+  observed: Observed | null,
+  qualifier: Qualifier = "exact",
+): Classification {
   if (!observed) return inconclusive("no_data_for_period", "CoinGecko has no data for this metric at the claim time.");
   if (observed.gap_seconds > MAX_GAP_SECONDS[metric]) {
     const hours = (observed.gap_seconds / 3600).toFixed(1);
@@ -59,37 +82,60 @@ export function classify(metric: Metric, claimed: number, observed: Observed | n
       `The closest CoinGecko data point is ${hours} h away from the claim time, too far for this tolerance.`,
     );
   }
-  const real = observed.value;
   const tol = TOLERANCES[metric];
+  const tolText = tol.kind === "points" ? `${tol.value} pp` : `${tol.value * 100}%`;
+  const q = QUALIFIER_TEXT[qualifier];
+
   let within: boolean;
   let difference: string;
+  /** The real value the claim is compared with (nearest end of the range for price). */
+  let real = observed.value;
+  let rangeText = "";
+
   if (tol.kind === "points") {
-    const d = claimed - real;
-    within = Math.abs(d) <= tol.value;
-    difference = pp(d);
+    // Percentage-point metrics (price change). Minimum/maximum compare magnitudes in the same direction.
+    const c = claimed;
+    const r = observed.value;
+    const sameDir = Math.sign(c) === Math.sign(r) || r === 0;
+    if (qualifier === "at_least") within = sameDir && Math.abs(r) >= Math.abs(c) - tol.value;
+    else if (qualifier === "at_most") within = Math.abs(r) <= Math.abs(c) + tol.value;
+    else within = Math.abs(c - r) <= tol.value;
+    difference = pp(c - r);
   } else {
-    if (real === 0) return inconclusive("no_data_for_period", "CoinGecko value is zero; a relative difference cannot be computed.");
-    const d = (claimed - real) / Math.abs(real);
-    within = Math.abs(d) <= tol.value;
+    const low = observed.range?.low ?? observed.value;
+    const high = observed.range?.high ?? observed.value;
+    if (low <= 0 || high <= 0) return inconclusive("no_data_for_period", "CoinGecko value is zero; a relative difference cannot be computed.");
+    if (observed.range) rangeText = ` CoinGecko range around the claim time: ${num(low)} to ${num(high)}.`;
+    if (qualifier === "at_least") {
+      within = claimed <= high * (1 + tol.value);
+      real = high;
+    } else if (qualifier === "at_most") {
+      within = claimed >= low * (1 - tol.value);
+      real = low;
+    } else {
+      within = claimed >= low * (1 - tol.value) && claimed <= high * (1 + tol.value);
+      real = claimed < low ? low : claimed > high ? high : claimed;
+    }
+    const d = (claimed - real) / real;
     difference = pct(d);
   }
-  const tolText = tol.kind === "points" ? `${tol.value} pp` : `${tol.value * 100}%`;
+
   if (within) {
-    return { verdict: "confirmed", inconclusive_reason: null, difference, explanation: `Within the ${tolText} tolerance.` };
+    return { verdict: "confirmed", inconclusive_reason: null, difference, explanation: `Within the ${tolText} tolerance${q}.${rangeText}` };
   }
-  if (favorsNarrative(metric, claimed, real)) {
+  if (favorsNarrative(metric, claimed, real, qualifier)) {
     return {
       verdict: "overstated",
       inconclusive_reason: null,
       difference,
-      explanation: `Outside the ${tolText} tolerance, and the claimed value is more favorable to the text than CoinGecko data.`,
+      explanation: `Outside the ${tolText} tolerance${q}, and the claimed value is more favorable to the text than CoinGecko data.${rangeText}`,
     };
   }
   return {
     verdict: "inaccurate",
     inconclusive_reason: null,
     difference,
-    explanation: `Outside the ${tolText} tolerance.`,
+    explanation: `Outside the ${tolText} tolerance${q}.${rangeText}`,
   };
 }
 
@@ -101,6 +147,8 @@ import { CoinGeckoError } from "../coingecko/client";
 export interface CheckedClaim extends Claim, Classification {
   checked_at_time: string | null;
   coingecko_value_at_publication: number | null;
+  /** Price only: low and high traded around the publication time, when CoinGecko has them. */
+  coingecko_range_at_publication: { low: number; high: number } | null;
   coingecko_value_now: number | null;
   token: { name: string | null; symbol: string | null; contract_address: string; coingecko_id: string | null } | null;
   data_sources: DataSource[];
@@ -111,7 +159,10 @@ type SnapMetric = keyof MarketSnapshot["metrics"];
 
 function readMetric(snap: MarketSnapshot, metric: SnapMetric): { observed: Observed | null; reason: string | undefined } {
   const m = snap.metrics[metric];
-  return { observed: m ? { value: m.value, gap_seconds: m.gap_seconds } : null, reason: snap.unavailable[metric] };
+  return {
+    observed: m ? { value: m.value, gap_seconds: m.gap_seconds, ...(m.range ? { range: { low: m.range.low, high: m.range.high } } : {}) } : null,
+    reason: snap.unavailable[metric],
+  };
 }
 
 /**
@@ -128,6 +179,7 @@ export async function checkClaim(
     ...claim,
     checked_at_time: null as string | null,
     coingecko_value_at_publication: null as number | null,
+    coingecko_range_at_publication: null as CheckedClaim["coingecko_range_at_publication"],
     coingecko_value_now: null as number | null,
     token: null as CheckedClaim["token"],
     data_sources: [] as DataSource[],
@@ -160,7 +212,7 @@ export async function checkClaim(
     if (claim.metric === "price_change_pct") {
       const secs = periodSeconds(claim.period);
       if (!secs) {
-        return done(inconclusive("no_data_for_period", "The text does not state the period of the price change (for example 24h or 7d)."));
+        return done(inconclusive("missing_period", "The text does not state the period of the price change (for example 24h or 7d)."));
       }
       const before = await market(claim.contract_address, new Date(at.getTime() - secs * 1000));
       base.data_sources.push(...before.sources);
@@ -170,6 +222,7 @@ export async function checkClaim(
         observed = null;
         reason = p1.reason ?? p0.reason;
       } else {
+        // Point to point: a range would mix in moves from other moments.
         observed = {
           value: (p1.observed.value / p0.observed.value - 1) * 100,
           gap_seconds: Math.max(p1.observed.gap_seconds, p0.observed.gap_seconds),
@@ -183,6 +236,7 @@ export async function checkClaim(
       return done(inconclusive("metric_unavailable", "CoinGecko does not provide this metric for this token."));
     }
     base.coingecko_value_at_publication = observed?.value ?? null;
+    base.coingecko_range_at_publication = observed?.range ?? null;
 
     // "now", for context only. Never used for the verdict. Failure is not an error.
     if (claim.metric !== "price_change_pct") {
@@ -194,7 +248,7 @@ export async function checkClaim(
         /* context only */
       }
     }
-    return done(classify(claim.metric, claim.claimed_value, observed));
+    return done(classify(claim.metric, claim.claimed_value, observed, claim.qualifier ?? "exact"));
   } catch (e) {
     if (e instanceof CoinGeckoError && e.kind === "not_found") {
       return done(inconclusive("ambiguous_token", "This contract address was not found on CoinGecko."));

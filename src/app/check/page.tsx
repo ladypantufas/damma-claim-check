@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { METRICS, expectedUnit, type Claim, type Metric, type RejectedClaim } from "@/lib/claims/schema";
+import { METRICS, QUALIFIERS, expectedUnit, type Claim, type Metric, type Qualifier, type RejectedClaim } from "@/lib/claims/schema";
 
 const METRIC_LABEL: Record<Metric, string> = {
   price: "Price (USD)",
@@ -13,6 +13,13 @@ const METRIC_LABEL: Record<Metric, string> = {
   market_cap: "Market cap (USD)",
   volume_24h: "Volume 24h (USD)",
   pool_liquidity: "Pool liquidity (USD)",
+};
+
+const QUALIFIER_LABEL: Record<Qualifier, string> = {
+  exact: "Exact number",
+  approximate: "Approximate (about, nearly)",
+  at_least: "Minimum (over, more than)",
+  at_most: "Maximum (under, less than)",
 };
 
 interface ExtractResponse {
@@ -155,6 +162,18 @@ export default function CheckPage() {
                       onChange={(e) => update(i, { claimed_value: e.target.valueAsNumber })}
                       className={input}
                     />
+                  </label>
+                  <label className="text-sm">
+                    How the text states it
+                    <select
+                      value={c.qualifier ?? "exact"}
+                      onChange={(e) => update(i, { qualifier: e.target.value as Qualifier })}
+                      className={input}
+                    >
+                      {QUALIFIERS.map((q) => (
+                        <option key={q} value={q}>{QUALIFIER_LABEL[q]}</option>
+                      ))}
+                    </select>
                   </label>
                   <label className="text-sm">
                     Period

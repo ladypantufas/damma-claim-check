@@ -4,9 +4,16 @@
 
 export const METRICS = ["price", "price_change_pct", "market_cap", "volume_24h", "pool_liquidity"] as const;
 export const UNITS = ["USD", "percent"] as const;
+/**
+ * How the text states the number. "exact": a plain number ("up 21%").
+ * "approximate": "about", "nearly", "cerca de". "at_least": "over", "more than",
+ * "clears $1", "mais de". "at_most": "under", "less than", "menos de".
+ */
+export const QUALIFIERS = ["exact", "approximate", "at_least", "at_most"] as const;
 
 export type Metric = (typeof METRICS)[number];
 export type Unit = (typeof UNITS)[number];
+export type Qualifier = (typeof QUALIFIERS)[number];
 
 export interface Claim {
   id: string;
@@ -15,6 +22,8 @@ export interface Claim {
   contract_address: string | null;
   metric: Metric;
   claimed_value: number;
+  /** Missing in claims saved before this field existed: read as "exact". */
+  qualifier?: Qualifier;
   unit: Unit;
   period: string | null;
   claim_time: string | null;
@@ -47,6 +56,7 @@ export const CLAIMS_JSON_SCHEMA = {
           contract_address: { type: ["string", "null"] },
           metric: { type: "string", enum: [...METRICS] },
           claimed_value: { type: "number" },
+          qualifier: { type: "string", enum: [...QUALIFIERS] },
           unit: { type: "string", enum: [...UNITS] },
           period: { type: ["string", "null"] },
           claim_time: { type: ["string", "null"] },
@@ -58,6 +68,7 @@ export const CLAIMS_JSON_SCHEMA = {
           "contract_address",
           "metric",
           "claimed_value",
+          "qualifier",
           "unit",
           "period",
           "claim_time",
@@ -87,6 +98,30 @@ const strOrNull = (x: unknown): string | null => (typeof x === "string" && x.tri
 
 /** Percent metrics use "percent"; every other metric is in USD. */
 export const expectedUnit = (m: Metric): Unit => (m === "price_change_pct" ? "percent" : "USD");
+
+/**
+ * Words that must appear in the quote for each qualifier. If the model says
+ * "at_least" but the quote has none of these words, the qualifier falls back
+ * to "exact": the text, not the model, decides how the number was stated.
+ */
+const words = (...ws: string[]) => new RegExp(`(?<![\\p{L}])(?:${ws.join("|")})(?![\\p{L}])`, "u");
+const QUALIFIER_WORDS: Record<Exclude<Qualifier, "exact">, RegExp> = {
+  at_least: words(
+    "over", "more than", "above", "at least", "upwards of", "in excess of", "exceed(?:s|ed|ing)?",
+    "top(?:s|ped|ping)?", "surpass(?:es|ed|ing)?", "clear(?:s|ed|ing)?", "break(?:s|ing)? above", "broke above", "beyond",
+    "mais de", "acima de", "pelo menos", "no m[ií]nimo", "supera(?:r|m|ndo|ou)?", "ultrapassa(?:r|m|ndo|ou)?", ">",
+  ),
+  at_most: words("under", "less than", "below", "at most", "up to", "no more than", "menos de", "abaixo de", "no m[aá]ximo", "at[eé]", "<"),
+  approximate: words(
+    "about", "around", "approximately", "approx\\.?", "roughly", "nearly", "almost", "close to",
+    "cerca de", "aproximadamente", "em torno de", "perto de", "quase", "por volta de", "~", "≈",
+  ),
+};
+
+export function qualifierFromQuote(raw: unknown, quote: string): Qualifier {
+  if (raw !== "at_least" && raw !== "at_most" && raw !== "approximate") return "exact";
+  return QUALIFIER_WORDS[raw].test(normalizeForMatch(quote)) ? raw : "exact";
+}
 
 export function validateClaims(raw: unknown, sourceText: string): ValidationResult {
   const result: ValidationResult = { claims: [], rejected: [], warnings: [] };
@@ -146,6 +181,11 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
       claimTime = null;
     }
 
+    const qualifier = qualifierFromQuote(item.qualifier, quote);
+    if (item.qualifier !== undefined && item.qualifier !== qualifier) {
+      result.warnings.push(`${id}: qualifier "${String(item.qualifier)}" has no matching word in the quote, set to "exact"`);
+    }
+
     result.claims.push({
       id,
       quote,
@@ -153,6 +193,7 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
       contract_address: contract,
       metric,
       claimed_value: value,
+      qualifier,
       unit: item.unit as Unit,
       period: strOrNull(item.period),
       claim_time: claimTime,

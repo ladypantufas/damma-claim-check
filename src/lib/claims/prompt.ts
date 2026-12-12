@@ -18,10 +18,15 @@ Rules:
    "2,5 bilhões" = 2500000000, "50k" = 50000. Portuguese uses comma as decimal separator ("0,45" = 0.45).
    A fall ("caiu 20%", "dropped 20%") is a negative price_change_pct (-20).
 9. Only claims in US dollars. Skip values in other currencies (for example R$ or EUR).
-10. "period": the time window as written or implied by the claim ("24h", "7d", "1h"), otherwise null.
-11. "claim_time": ISO 8601 only if the text states the exact date and time of the claim, otherwise null.
-12. Number the ids "c1", "c2", ...
-13. If there are no numeric market claims, return {"claims": []}.
+10. "qualifier": how the text states the number.
+    "at_least" for "over", "more than", "above", "tops", "clears $1", "mais de", "acima de".
+    "at_most" for "under", "less than", "below", "up to", "menos de", "abaixo de".
+    "approximate" for "about", "around", "nearly", "almost", "cerca de", "quase".
+    "exact" when the number has no such word.
+11. "period": the time window as written or implied by the claim ("24h", "7d", "1h"), otherwise null.
+12. "claim_time": ISO 8601 only if the text states the exact date and time of the claim, otherwise null.
+13. Number the ids "c1", "c2", ...
+14. If there are no numeric market claims, return {"claims": []}.
 
 Text:
 """

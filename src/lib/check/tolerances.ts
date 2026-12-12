@@ -33,3 +33,12 @@ export function periodSeconds(period: string | null): number | null {
   if (!m) return null;
   return Number(m[1]) * (m[2].startsWith("h") ? 3600 : 86400);
 }
+
+/**
+ * Price claims are compared with the whole range traded (low to high) in the
+ * hourly candles that overlap this window before the publication time, not
+ * only with the closest point. News is written minutes after the move, and a
+ * single hourly point can miss a short peak (real case: "TRUMP clears $1",
+ * 01/12/2026). ESTIMATE: calibrate with the team's test base.
+ */
+export const PRICE_RANGE_LOOKBACK_SECONDS = 3600;

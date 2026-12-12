@@ -102,6 +102,7 @@ test("24h change uses price 24h before", async () => {
 test("change without period: inconclusive", async () => {
   const r = await checkClaim(claim({ metric: "price_change_pct", unit: "percent", claimed_value: 30 }), T, { market: fakeMarket(() => 1).fn, now: NOW });
   assert.equal(r.verdict, "inconclusive");
+  assert.equal(r.inconclusive_reason, "missing_period");
 });
 test("market cap of onchain-only token: metric_unavailable", async () => {
   const m = fakeMarket(() => 1, { unavailable: { market_cap: "metric_unavailable" } });
@@ -117,3 +118,40 @@ test("rate limit is not hidden as a verdict", async () => {
   const market = async () => { throw new CoinGeckoError("rate_limited", "/coins", 429, "x"); };
   await assert.rejects(checkClaim(claim({}), T, { market, now: NOW }));
 });
+
+// ---------- Qualifiers and price range ----------
+// Numbers below come from the first real run (12/12/2026, CoinGecko data for
+// real headlines). They guard against the three false accusations found there.
+
+test("'RAY up over 21%' with real +24.8%: confirmed (minimum)", () => {
+  assert.equal(classify("price_change_pct", 21, ok(24.78), "at_least").verdict, "confirmed");
+  assert.equal(classify("price_change_pct", 21, ok(24.78)).verdict, "inaccurate"); // old reading, kept as exact
+});
+test("'TRUMP up over 25%' with real +48.6%: confirmed (minimum)", () =>
+  assert.equal(classify("price_change_pct", 25, ok(48.58), "at_least").verdict, "confirmed"));
+test("'over 40%' with real +20%: overstated", () =>
+  assert.equal(classify("price_change_pct", 40, ok(20), "at_least").verdict, "overstated"));
+test("'over 20%' but price fell: inaccurate", () =>
+  assert.equal(classify("price_change_pct", 20, ok(-25), "at_least").verdict, "inaccurate"));
+test("'falls over 20%' with real -45%: confirmed", () =>
+  assert.equal(classify("price_change_pct", -20, ok(-45), "at_least").verdict, "confirmed"));
+test("'under 5%' with real +12%: inaccurate, never overstated", () =>
+  assert.equal(classify("price_change_pct", 5, ok(12), "at_most").verdict, "inaccurate"));
+test("'TRUMP clears $1' with hour range 0.86 to 1.097: confirmed", () => {
+  const r = classify("price", 1, { value: 0.9417, gap_seconds: 600, range: { low: 0.8587, high: 1.097 } }, "at_least");
+  assert.equal(r.verdict, "confirmed");
+  assert.match(r.explanation, /range/);
+});
+test("exact price inside the hour range: confirmed even if far from closest point", () =>
+  assert.equal(classify("price", 1, { value: 0.9417, gap_seconds: 600, range: { low: 0.8587, high: 1.097 } }).verdict, "confirmed"));
+test("exact price above the whole range: inaccurate, difference vs high", () => {
+  const r = classify("price", 1.5, { value: 0.94, gap_seconds: 600, range: { low: 0.86, high: 1.1 } });
+  assert.equal(r.verdict, "inaccurate");
+  assert.equal(r.difference, "+36.4%");
+});
+test("'market cap over $2B' with real $1B: overstated", () =>
+  assert.equal(classify("market_cap", 2e9, ok(1e9), "at_least").verdict, "overstated"));
+test("'volume under $1M' with real $5M: inaccurate", () =>
+  assert.equal(classify("volume_24h", 1e6, ok(5e6), "at_most").verdict, "inaccurate"));
+test("approximate behaves like exact", () =>
+  assert.equal(classify("price_change_pct", 5, ok(4.2), "approximate").verdict, "confirmed"));

@@ -3,9 +3,11 @@
 // and read its official links.
 
 import { cgGet, CoinGeckoError, type Sourced } from "./client";
+import { PRICE_RANGE_LOOKBACK_SECONDS } from "../check/tolerances";
 import {
   candleContaining,
   nearestPoint,
+  rangeAround,
   volumeInWindow,
   type Candle,
   type Observation,
@@ -205,6 +207,23 @@ export async function getMarketAt(contractAddress: string, at: Date): Promise<Ma
     metrics.price = nearestPoint(chart.data.prices ?? [], atMs);
     metrics.market_cap = nearestPoint(chart.data.market_caps ?? [], atMs);
     metrics.volume_24h = nearestPoint(chart.data.total_volumes ?? [], atMs);
+    // Hourly low/high around the claim time. Failure here keeps the point value.
+    if (metrics.price) {
+      try {
+        const ohlc = await cgGet<[number, number, number, number, number][]>(
+          `/coins/${token.coingecko_id}/ohlc/range`,
+          { vs_currency: "usd", from: atSec - COIN_WINDOW_SEC, to: atSec + COIN_WINDOW_SEC, interval: "hourly" },
+          { ttlSeconds: DAY },
+        );
+        sources.push(src(ohlc));
+        // CoinGecko OHLC timestamps mark the candle close (checked 12/12/2026 against market_chart).
+        const rows = Array.isArray(ohlc.data) ? ohlc.data.map((r) => [r[0] / 1000, r[1], r[2], r[3], r[4]] as [number, number, number, number, number]) : [];
+        const range = rangeAround(rows, atSec, PRICE_RANGE_LOOKBACK_SECONDS, HOUR, "end");
+        if (range) metrics.price = { ...metrics.price, range };
+      } catch (e) {
+        if (e instanceof CoinGeckoError && e.kind === "rate_limited") throw e;
+      }
+    }
     for (const k of ["price", "market_cap", "volume_24h"] as const) {
       if (!metrics[k]) unavailable[k] = "no_data_for_period";
     }
@@ -240,6 +259,7 @@ export async function getMarketAt(contractAddress: string, at: Date): Promise<Ma
       observed_at: new Date(candle[0] * 1000).toISOString(),
       gap_seconds: atSec - candle[0],
       note: `Close of the hourly candle containing the requested time (low ${candle[3]}, high ${candle[2]}).`,
+      range: rangeAround(candles, atSec, PRICE_RANGE_LOOKBACK_SECONDS, HOUR, "start") ?? undefined,
     };
   } else {
     unavailable.price = "no_data_for_period";

@@ -6,6 +6,8 @@ export interface Observation {
   observed_at: string;
   /** Distance between the requested time and the data point, in seconds. */
   gap_seconds: number;
+  /** Lowest and highest price traded around the requested time, when known. */
+  range?: { low: number; high: number; from: string; to: string };
 }
 
 /** Points are [unix_ms, value]. Returns the point closest to `atMs`, or null. */
@@ -42,4 +44,34 @@ export function volumeInWindow(candles: Candle[], atSec: number, windowSec: numb
   return candles
     .filter((c) => c[0] > atSec - windowSec && c[0] <= atSec)
     .reduce((sum, c) => sum + c[5], 0);
+}
+
+/**
+ * Low and high of the candles whose interval overlaps (atSec - lookbackSec, atSec].
+ * `stampIs`: "start" when the candle time is when it opens (GeckoTerminal onchain),
+ * "end" when it is when it closes (CoinGecko /coins/{id}/ohlc).
+ */
+export function rangeAround(
+  candles: Candle[] | [number, number, number, number, number][],
+  atSec: number,
+  lookbackSec: number,
+  sizeSec: number,
+  stampIs: "start" | "end",
+): { low: number; high: number; from: string; to: string } | null {
+  let low = Infinity;
+  let high = -Infinity;
+  let from = Infinity;
+  let to = -Infinity;
+  for (const c of candles) {
+    if (!Array.isArray(c) || c.slice(0, 5).some((x) => typeof x !== "number")) continue;
+    const start = stampIs === "start" ? c[0] : c[0] - sizeSec;
+    const end = start + sizeSec;
+    if (end <= atSec - lookbackSec || start > atSec) continue;
+    low = Math.min(low, c[3]);
+    high = Math.max(high, c[2]);
+    from = Math.min(from, start);
+    to = Math.max(to, end);
+  }
+  if (!Number.isFinite(low) || !Number.isFinite(high)) return null;
+  return { low, high, from: new Date(from * 1000).toISOString(), to: new Date(to * 1000).toISOString() };
 }
