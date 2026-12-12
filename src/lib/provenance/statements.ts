@@ -113,7 +113,7 @@ export async function checkStatements(text: string): Promise<StatementsResult> {
   if (cached) return cached;
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (process.env.GROQ_API_KEY) headers.authorization = `Bearer ${process.env.GROQ_API_KEY}`;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const res = await fetch(URL, {
         method: "POST",
@@ -121,7 +121,7 @@ export async function checkStatements(text: string): Promise<StatementsResult> {
         signal: AbortSignal.timeout(60_000),
         body: JSON.stringify({ model, temperature: 0, max_completion_tokens: 8000, messages: [{ role: "user", content: buildStatementsPrompt(sentences) }], response_format: { type: "json_object" } }),
       });
-      if (res.status === 429 && attempt < 2) {
+      if (res.status === 429 && attempt < 4) {
         // Free plan: 8,000 tokens per minute; a long article uses about 6,000 here.
         await new Promise((r) => setTimeout(r, Math.min(Number(res.headers.get("retry-after")) * 1000 || 20_000, 60_000)));
         continue;
