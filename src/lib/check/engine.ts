@@ -89,7 +89,7 @@ export async function checkClaim(
       base.coingecko_range_at_publication = win ? { low: win.low, high: win.high } : null;
       const result = classifyPriceEvent(claim.claimed_value, win, claim.qualifier ?? "exact");
       base.evidence_strength = result.verdict === "inconclusive" ? null : "indicates";
-      base.evidence_note = base.evidence_strength ? `Past move without an exact time: checked against the ${days} days of hourly prices before publication.` : null;
+      base.evidence_note = base.evidence_strength ? `Past move without an exact time: checked against the ${days * 24} hours of hourly prices before publication.` : null;
       return done(result);
     }
 
@@ -168,7 +168,7 @@ export async function levelContext(
     ...t,
     window_days: days,
     touch_tolerance: PRICE_LEVEL_TOUCH_TOLERANCE,
-    text: `In the ${days} days before publication, the price came within ${PRICE_LEVEL_TOUCH_TOLERANCE * 100}% of ${item.level.value} on ${t.touch_days} day(s) (${t.touch_hours} hourly candles). Window and tolerance are estimates.`,
+    text: `In the ${days * 24} hours before publication, the price came within ${PRICE_LEVEL_TOUCH_TOLERANCE * 100}% of ${item.level.value} in ${t.touch_hours} of the hourly candles (${t.touch_days} calendar day(s)). Window and tolerance are estimates.`,
     data_sources: w.sources,
   };
 }

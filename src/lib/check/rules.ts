@@ -211,7 +211,7 @@ export function classifyPriceEvent(
   const within =
     qualifier === "at_least" ? claimed <= high * (1 + tol) : qualifier === "at_most" ? claimed >= low * (1 - tol) : claimed >= low * (1 - tol) && claimed <= high * (1 + tol);
   const real = claimed < low ? low : claimed > high ? high : claimed;
-  const rangeText = `CoinGecko hourly prices in the ${days} days before publication went from ${num(low)} to ${num(high)}.`;
+  const rangeText = `CoinGecko hourly prices in the ${days * 24} hours before publication went from ${num(low)} to ${num(high)}.`;
   if (within) {
     return { verdict: "confirmed", inconclusive_reason: null, difference: pct((claimed - real) / real), explanation: `The price was in this range during the period. ${rangeText}` };
   }

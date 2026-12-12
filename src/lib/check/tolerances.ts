@@ -68,5 +68,5 @@ export const INDICATES_ONLY: Partial<Record<Metric, string>> = {
  * - touch tolerance: an hourly candle "touches" a level when its low-high range
  *   comes within this relative distance of the level.
  */
-export const PRICE_LEVEL_WINDOW_SECONDS = 7 * 24 * 3600;
+export const PRICE_LEVEL_WINDOW_SECONDS = 24 * 3600; // chosen by the team 12/12/2026 (was 7 days)
 export const PRICE_LEVEL_TOUCH_TOLERANCE = 0.01;
