@@ -22,11 +22,20 @@ export interface AttributedStatement {
   interested_source: boolean;
 }
 
+/** CF1 of the journalistic block (haka of November 2026): verifiable factual statements. */
+export const FACT_KINDS = ["number", "date", "action", "role", "event"] as const;
+export interface FactStatement {
+  quote: string;
+  kind: (typeof FACT_KINDS)[number];
+}
+
 export interface StatementsResult {
   status: "checked" | "not_checked";
   detail: string;
   attributed: AttributedStatement[];
   opinions: string[];
+  /** Up to 5, most relevant first. Missing in results saved before this field. */
+  facts?: FactStatement[];
   model: string | null;
 }
 
@@ -42,14 +51,17 @@ export function buildStatementsPrompt(sentences: string[]): string {
    and "speaker_is_company_insider": true only if the speaker is a partner, founder, executive, employee or
    spokesperson of a company the text is about, or is that company itself.
 2. "opinions": numbers of sentences that are opinions, predictions or judgments (by anyone), not facts.
-Answer only with JSON: {"attributed": [{"n": 1, "speaker": "...", "role": "...", "speaker_is_company_insider": false}], "opinions": [2]}.
+3. "facts": up to 5 sentences with the most relevant verifiable facts, most relevant first: a fact with a
+   number, a date, an action, a role or an event that could be checked in a public source. For each: "n"
+   and "kind": number | date | action | role | event. Never an opinion.
+Answer only with JSON: {"attributed": [{"n": 1, "speaker": "...", "role": "...", "speaker_is_company_insider": false}], "opinions": [2], "facts": [{"n": 3, "kind": "number"}]}.
 
 ${sentences.map((s, i) => `${i + 1}. ${s}`).join("\n")}`;
 }
 
 /** Keep only entries whose sentence exists and whose speaker (and role) are written in it. */
-export function readStatements(raw: unknown, sentences: string[]): Pick<StatementsResult, "attributed" | "opinions"> {
-  const o = (raw ?? {}) as { attributed?: unknown; opinions?: unknown };
+export function readStatements(raw: unknown, sentences: string[]): Pick<StatementsResult, "attributed" | "opinions" | "facts"> {
+  const o = (raw ?? {}) as { attributed?: unknown; opinions?: unknown; facts?: unknown };
   const valid = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= sentences.length;
   const attributed: AttributedStatement[] = [];
   for (const a of Array.isArray(o.attributed) ? o.attributed : []) {
@@ -64,7 +76,15 @@ export function readStatements(raw: unknown, sentences: string[]): Pick<Statemen
     if (!attributed.some((s) => s.quote === quote && s.speaker === speaker)) attributed.push({ quote, speaker, role, interested_source: insider });
   }
   const opinions = [...new Set((Array.isArray(o.opinions) ? o.opinions : []).filter(valid))].sort((a, b) => a - b).map((n) => sentences[n - 1]);
-  return { attributed, opinions };
+  const facts: FactStatement[] = [];
+  for (const f of Array.isArray(o.facts) ? o.facts : []) {
+    const x = f as { n?: unknown; kind?: unknown };
+    if (!valid(x.n) || !FACT_KINDS.includes(x.kind as FactStatement["kind"])) continue;
+    const quote = sentences[x.n - 1];
+    if (opinions.includes(quote) || facts.some((y) => y.quote === quote)) continue; // an opinion is never a fact
+    if (facts.length < 5) facts.push({ quote, kind: x.kind as FactStatement["kind"] });
+  }
+  return { attributed, opinions, facts };
 }
 
 export async function checkStatements(text: string): Promise<StatementsResult> {

@@ -255,7 +255,25 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
           </ul>
         </Section>
 
-        <Section n={4} title="News block: statements not checked">
+        {r.steps.step4_journalistic_block && (
+          <Section n={4} title="Journalistic block: factual statements">
+            <p className="text-sm text-ink-soft">This text has no crypto market numbers, so it went to the journalistic block. Each statement shows the source the text itself gives. Not checked against other sources in this version.</p>
+            {r.steps.step4_journalistic_block.facts.length === 0 && <p className="text-sm text-ink-soft">No factual statements found.</p>}
+            <ul className="flex flex-col gap-2 text-sm">
+              {r.steps.step4_journalistic_block.facts.map((f) => (
+                <li key={f.id}>
+                  <span className="font-medium">{f.id}:</span> &ldquo;{f.quote}&rdquo;
+                  <span className="block pl-4 text-ink-soft">Source in the text: {f.source_in_text ?? "none given"}</span>
+                </li>
+              ))}
+            </ul>
+            <ul className="text-xs text-ink-soft">
+              {r.steps.step4_journalistic_block.not_run.map((x) => <li key={x.rule}>{x.rule} {x.name}: {x.reason}</li>)}
+            </ul>
+          </Section>
+        )}
+
+        <Section n={4} title={r.steps.step4_journalistic_block ? "Statements not checked" : "News block: statements not checked"}>
           {r.steps.step4_news_block.not_checkable.length === 0 && <p className="text-sm text-ink-soft">None.</p>}
           <ul className="flex flex-col gap-2 text-sm">
             {r.steps.step4_news_block.not_checkable.map((n) => (

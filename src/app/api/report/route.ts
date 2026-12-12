@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const extraction = await extractClaims(text); // step 1 (cached)
     const provenance = await runProvenance({ ...input, contract_addresses: claims.map((c) => c.contract_address ?? "").filter(Boolean) }); // steps 2 and 3
     const stored = await buildReport(input, extraction, claims, provenance); // steps 4, 5 and 6
-    await saveReport(stored, hash);
+    await saveReport(stored, hash, stored.report.steps.step4_topic_block);
     return Response.json({ report_id: stored.report.report_id, sha256: stored.sha256 });
   } catch (e) {
     if (e instanceof ExtractionError) return Response.json({ error: e.message, kind: e.kind }, { status: e.kind === "rate_limited" ? 429 : 502 });

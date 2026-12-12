@@ -10,6 +10,7 @@ import { checkClaim, levelContext, type CheckedClaim, type Verdict } from "../ch
 import { CONCLUDES_MAX_GAP_SECONDS, MAX_GAP_SECONDS, PRICE_LEVEL_TOUCH_TOLERANCE, PRICE_LEVEL_WINDOW_SECONDS, TOLERANCES } from "../check/tolerances";
 import type { ProvenanceResult } from "../provenance";
 import { canonicalJson, sha256Hex } from "./canonical";
+import { journalisticBlock, routeTopicBlock } from "../journalistic/block";
 
 export const REPORT_VERSION = "damma-claimcheck-v1";
 export const DISCLAIMER = "Not investment advice. This report verifies factual claims against market data only.";
@@ -37,6 +38,7 @@ function methodText(): string {
     "Step 1: two language models list the numeric market claims in the text at the same time; a claim found by both is stronger, a claim found by one only is marked for review; every quote must be found in the text, and the person reviews the claims.",
     "Step 2: the pasted text is compared with the linked page (sentences and numbers); a separate model call flags sentences that may come from another context; conclusions stated as fact without supporting data are flagged.",
     "Step 3: statements attributed to people or organizations are listed with the name and role as written; a speaker who is a partner, founder, executive or spokesperson of a company in the text, or the company itself, is marked as an interested source. The author handle is compared with the official X/Twitter account CoinGecko lists for the token; links are classified as primary or secondary; conflict-of-interest statements are found with a fixed phrase list; the article byline is compared with the page metadata.",
+    "Step 4: a text with crypto market claims or a Solana token goes to the News block; any other text goes to the journalistic block, which lists up to 5 verifiable factual statements and the source the text gives for each (published fact-checks, evidence and verdict are not run in this version).",
     `Step 4 (News block rules): tolerances ${tol}. Volume outside tolerance is reported as a difference, not an error. Derivatives, chart levels, opinions and predictions are not checked. A past price move is compared with the hourly range of the ${PRICE_LEVEL_WINDOW_SECONDS / 3600} hours before publication.`,
     `Step 5: values are taken from CoinGecko at the publication time. Data more than ${MAX_GAP_SECONDS.price / 3600} hours away is inconclusive. A result "concludes" only with a single data point within ${CONCLUDES_MAX_GAP_SECONDS / 60} minutes; otherwise it "indicates".`,
   ].join(" ");
@@ -112,6 +114,11 @@ function assemble(
         tokens: provenance.tokens,
         token_errors: provenance.token_errors,
       },
+      step4_topic_block: routeTopicBlock(reviewed.length, provenance.tokens.length),
+      step4_journalistic_block:
+        routeTopicBlock(reviewed.length, provenance.tokens.length) === "journalistic"
+          ? journalisticBlock(authorship.statements?.facts ?? [], authorship.statements?.attributed ?? [], authorship.sources)
+          : null,
       step4_news_block: {
         tolerances: TOLERANCES,
         price_level_window_seconds: PRICE_LEVEL_WINDOW_SECONDS,

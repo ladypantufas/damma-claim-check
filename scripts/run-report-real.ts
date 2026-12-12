@@ -14,6 +14,6 @@ import { inputHash, saveReport } from "../src/lib/report/store";
   const extraction = await extractClaims(text);
   const provenance = await runProvenance({ ...input, contract_addresses: [] });
   const stored = await buildReport(input, extraction, extraction.claims, provenance);
-  await saveReport(stored, inputHash(input, extraction.claims));
+  await saveReport(stored, inputHash(input, extraction.claims), stored.report.steps.step4_topic_block);
   console.log(stored.report.report_id, stored.sha256, extraction.model, JSON.stringify(stored.report.summary));
 })();
