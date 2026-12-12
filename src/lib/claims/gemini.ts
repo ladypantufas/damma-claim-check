@@ -5,6 +5,7 @@ import { buildExtractionPrompt } from "./prompt";
 import { CLAIMS_JSON_SCHEMA, validateClaims, type ValidationResult } from "./schema";
 import { cacheGet, cacheKey, cacheSet } from "./cache";
 import { createHash } from "node:crypto";
+import { callGroq, groqEnabled } from "./groq";
 
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -23,6 +24,8 @@ export interface Extraction extends ValidationResult {
   extracted_at: string;
   /** true when this result came from the cache and the model was not called again. */
   cache_hit: boolean;
+  /** Set when the backup model answered: why the main model was not used. */
+  fallback_reason?: string;
 }
 
 /** Changes whenever the prompt text changes, so old cached results are not reused. */
@@ -44,7 +47,7 @@ export async function extractClaims(text: string, { fresh = false }: { fresh?: b
     const pending = inFlight.get(key);
     if (pending) return pending;
   }
-  const call = callModel(text, model)
+  const call = callWithFallback(text, model)
     .then(async (result) => {
       await cacheSet(key, result);
       return result;
@@ -52,6 +55,24 @@ export async function extractClaims(text: string, { fresh = false }: { fresh?: b
     .finally(() => inFlight.delete(key));
   inFlight.set(key, call);
   return call;
+}
+
+/**
+ * Gemini first. If it fails for quota, busy or network reasons, Groq answers
+ * and the report records which model did. Auth errors are not hidden.
+ */
+async function callWithFallback(text: string, model: string): Promise<Extraction> {
+  try {
+    return await callModel(text, model);
+  } catch (e) {
+    if (!(e instanceof ExtractionError) || e.kind === "auth" || !groqEnabled()) throw e;
+    try {
+      const r = await callGroq(text);
+      return { ...r, extracted_at: new Date().toISOString(), cache_hit: false, fallback_reason: `${model}: ${e.message}` };
+    } catch {
+      throw e; // the person sees the main model's error
+    }
+  }
 }
 
 export function geminiModel(): string {

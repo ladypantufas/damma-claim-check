@@ -1,4 +1,5 @@
 // Retry on Gemini rate limit (429). fetch is replaced; no network.
+process.env.GROQ_FALLBACK = "off"; // these tests are about Gemini alone
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { extractClaims, ExtractionError } from "../src/lib/claims/gemini";
@@ -52,5 +53,26 @@ test("daily quota 429: no retry, clear message", async () => {
     assert.equal(calls, 1);
   } finally {
     globalThis.fetch = orig;
+  }
+});
+
+test("Gemini daily quota: Groq answers and the model is recorded", async () => {
+  process.env.GROQ_FALLBACK = "on";
+  const urls: string[] = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL) => {
+    urls.push(String(url));
+    if (String(url).includes("generativelanguage")) return new Response('{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}', { status: 429 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ claims: [] }) } }] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const r = await extractClaims(`fallback ${Date.now()}`, { fresh: true });
+    assert.equal(urls.length, 2);
+    assert.match(urls[1], /api\.groq\.com/);
+    assert.match(r.model, /^groq:/);
+    assert.match(r.fallback_reason ?? "", /daily quota/);
+  } finally {
+    globalThis.fetch = orig;
+    process.env.GROQ_FALLBACK = "off";
   }
 });
