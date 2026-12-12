@@ -55,7 +55,7 @@ export async function extractClaims(text: string, { fresh = false }: { fresh?: b
 }
 
 export function geminiModel(): string {
-  return process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+  return process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
 }
 
 interface GenerateResponse {
@@ -72,7 +72,7 @@ async function callModel(text: string, model: string): Promise<Extraction> {
     res = await fetch(`${BASE_URL}/${model}:generateContent`, {
       method: "POST",
       headers,
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(120_000),
       body: JSON.stringify({
         contents: [{ parts: [{ text: buildExtractionPrompt(text) }] }],
         generationConfig: {
