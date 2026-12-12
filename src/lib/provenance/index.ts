@@ -12,7 +12,7 @@ import { checkStatements, type StatementsResult } from "./statements";
 import { checkOutOfContext, type OutOfContextResult } from "./context";
 import { checkIntegrity, type IntegrityResult } from "./integrity";
 import { fetchPublicPage, type PageResult } from "./page";
-import { citedSources, type CitedSource } from "./sources";
+import { citedLegalSources, citedSources, type CitedSource } from "./sources";
 
 export interface ProvenanceInput {
   text: string;
@@ -83,7 +83,7 @@ export async function runProvenance(input: ProvenanceInput, deps: Deps = {}): Pr
   const sources = citedSources(input.text, {
     websites: resolved.flatMap((t) => t.official_websites),
     twitter: resolved.map((t) => t.official_twitter).filter((h): h is string => !!h),
-  });
+  }).concat(citedLegalSources(input.text));
 
   return {
     integrity,

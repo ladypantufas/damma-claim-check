@@ -36,3 +36,13 @@ export function citedSources(text: string, project: { websites: string[]; twitte
     return { ref, type: "secondary", criterion: "Not a market data source, block explorer or website CoinGecko lists for the project." };
   });
 }
+
+// Laws and regulations cited in the text count as sources (approved by the team 12/12/2026).
+// Primary by nature; the official text is not opened in this version.
+const LEGAL_RE =
+  /\b(?:Lei Complementar|Lei|Decreto(?:-Lei)?|Medida Provis[óo]ria|Emenda Constitucional|Instru[çc][ãa]o Normativa(?: [A-Z]{2,}(?:\/[A-Z]{2,})?)?|Resolu[çc][ãa]o(?: [A-Z]{2,})?|Portaria(?: [A-Z]{2,})?|Ato Conjunto(?: [A-Z]{2,}(?:\/[A-Z]{2,})?)?|Ato Declarat[óo]rio(?: [A-Z]{2,})?)\s+(?:n[º°o.]\s*)?\d[\d.]*(?:\/\d{2,4})?/g;
+
+export function citedLegalSources(text: string): CitedSource[] {
+  const refs = [...new Set((text.match(LEGAL_RE) ?? []).map((r) => r.replace(/\s+/g, " ").trim()))];
+  return refs.map((ref) => ({ ref, type: "primary" as const, criterion: "Law or regulation cited in the text; not checked against the official text in this version." }));
+}

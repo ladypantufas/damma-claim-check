@@ -2,7 +2,7 @@
 // list (no language model), so the result can be audited. Describes what the
 // text says, never the person.
 
-export type DisclosureKind = "position" | "sponsorship" | "paid_partnership" | "not_financial_advice";
+export type DisclosureKind = "position" | "sponsorship" | "paid_partnership" | "not_financial_advice" | "self_promotion";
 export type ConflictStatus = "declared" | "not_declared" | "not_applicable";
 export interface ConflictResult {
   status: ConflictStatus;
@@ -18,6 +18,12 @@ const PHRASES: Record<DisclosureKind, RegExp> = {
   ),
   sponsorship: w("sponsored", "patrocinado", "patroc[ií]nio"),
   paid_partnership: w("#ad", "#publi", "#publicidade", "paid partnership", "paid promotion", "parceria paga", "publipost", "conte[uú]do pago"),
+  // The author or publisher offers its own services in the text (any sector; approved 12/12/2026).
+  self_promotion: w(
+    "fale com um especialista", "entre em contato conosco", "entre em contato atrav[eé]s", "conte com (?:esse|este|nosso|nossa) (?:suporte|apoio|equipe|time)",
+    "nossa equipe", "nosso time de especialistas", "solicite (?:uma|um) (?:proposta|or[cç]amento)", "agende (?:uma|sua) (?:consulta|reuni[aã]o)",
+    "contact us", "our team", "book a call", "hire us", "get in touch with us",
+  ),
   not_financial_advice: w(
     "nfa", "not financial advice", "not investment advice", "dyor", "do your own research",
     "n[aã]o [eé] recomenda[cç][aã]o", "n[aã]o [eé] conselho financeiro", "n[aã]o [eé] indica[cç][aã]o de investimento",
@@ -50,7 +56,7 @@ export function checkConflictOfInterest(text: string, aboutTokens: boolean, outO
     }
   }
   const criterion =
-    "Looked for statements of holding the token, sponsorship, paid partnership or \"not financial advice\" in English and Portuguese, using a fixed phrase list." +
+    "Looked for statements of holding the token, sponsorship, paid partnership, \"not financial advice\", or the author or publisher offering its own services (any sector), in English and Portuguese, using a fixed phrase list." +
     (skipped ? ` ${skipped} match(es) in sentences flagged as possibly out of context (for example ads) were not counted.` : "");
   if (disclosures.length) return { status: "declared", criterion, disclosures };
   return { status: aboutTokens ? "not_declared" : "not_applicable", criterion, disclosures };

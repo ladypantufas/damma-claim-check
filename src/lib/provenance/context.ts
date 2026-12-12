@@ -15,6 +15,7 @@ export interface OutOfContextResult {
 
 const URL = "https://api.groq.com/openai/v1/chat/completions";
 const MIN_SENTENCES = 3;
+const CONTEXT_FALLBACK_MODEL = "openai/gpt-oss-120b";
 export const contextModel = () => process.env.GROQ_CONTEXT_MODEL?.trim() || "openai/gpt-oss-20b";
 
 export const splitSentences = (t: string) =>
@@ -53,30 +54,41 @@ export async function checkOutOfContext(text: string): Promise<OutOfContextResul
 
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (process.env.GROQ_API_KEY) headers.authorization = `Bearer ${process.env.GROQ_API_KEY}`;
-  try {
-    const res = await fetch(URL, {
-      method: "POST",
-      headers,
-      signal: AbortSignal.timeout(30_000),
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        messages: [{ role: "user", content: buildContextPrompt(sentences) }],
-        response_format: { type: "json_object" },
-      }),
-    });
-    if (!res.ok) return { status: "not_checked", detail: `Model returned HTTP ${res.status}.`, flags: [], model };
-    const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const ids = readAnswer(JSON.parse(body.choices?.[0]?.message?.content ?? "{}"), sentences);
-    const result: OutOfContextResult = {
-      status: "checked",
-      detail: ids.length ? `${ids.length} of ${sentences.length} sentences may be from another context.` : `No sentence out of context among ${sentences.length}.`,
-      flags: ids.map((i) => ({ quote: sentences[i - 1], reason: "possibly_out_of_context" })),
-      model: `groq:${model}`,
-    };
-    await cacheSet(key, result);
-    return result;
-  } catch (e) {
-    return { status: "not_checked", detail: `Model call failed (${(e as Error).name}).`, flags: [], model };
+  // Up to 3 tries: the same model twice, then the extraction model as a fallback
+  // (a real article got HTTP 400 from gpt-oss-20b on 12/12/2026). Approved by the team 12/12/2026.
+  const tries = [model, model, CONTEXT_FALLBACK_MODEL];
+  let last = "";
+  for (const m of tries) {
+    try {
+      const res = await fetch(URL, {
+        method: "POST",
+        headers,
+        signal: AbortSignal.timeout(30_000),
+        body: JSON.stringify({
+          model: m,
+          temperature: 0,
+          messages: [{ role: "user", content: buildContextPrompt(sentences) }],
+          response_format: { type: "json_object" },
+        }),
+      });
+      if (!res.ok) {
+        last = `Model returned HTTP ${res.status}.`;
+        if (res.status === 429) await new Promise((r) => setTimeout(r, Math.min(Number(res.headers.get("retry-after")) * 1000 || 10_000, 30_000)));
+        continue;
+      }
+      const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+      const ids = readAnswer(JSON.parse(body.choices?.[0]?.message?.content ?? "{}"), sentences);
+      const result: OutOfContextResult = {
+        status: "checked",
+        detail: ids.length ? `${ids.length} of ${sentences.length} sentences may be from another context.` : `No sentence out of context among ${sentences.length}.`,
+        flags: ids.map((i) => ({ quote: sentences[i - 1], reason: "possibly_out_of_context" })),
+        model: `groq:${m}`,
+      };
+      await cacheSet(key, result);
+      return result;
+    } catch (e) {
+      last = `Model call failed (${(e as Error).name}).`;
+    }
   }
+  return { status: "not_checked", detail: `${last} Tried ${tries.length} times.`, flags: [], model };
 }
