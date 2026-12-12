@@ -1,10 +1,11 @@
 "use client";
 
 // Check a text: paste a post, extract its numeric claims and review them.
-// The check against CoinGecko data arrives in stage 3.
+// Then steps 2 to 6 run on the server and the report page opens.
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { METRICS, QUALIFIERS, expectedUnit, type Claim, type Metric, type Qualifier, type RejectedClaim } from "@/lib/claims/schema";
 
 const METRIC_LABEL: Record<Metric, string> = {
@@ -37,6 +38,9 @@ export default function CheckPage() {
   const [text, setText] = useState("");
   const [author, setAuthor] = useState("");
   const [publishedAt, setPublishedAt] = useState("");
+  const [articleUrl, setArticleUrl] = useState("");
+  const [reporting, setReporting] = useState(false);
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [claims, setClaims] = useState<Claim[] | null>(null);
@@ -62,6 +66,32 @@ export default function CheckPage() {
       setError((e as Error).message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function createReport() {
+    if (!claims) return;
+    setReporting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/report", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          text,
+          claims,
+          author_handle: author || null,
+          // datetime-local has no zone: the field says UTC, so read it as UTC.
+          published_at: publishedAt ? new Date(`${publishedAt}:00Z`).toISOString() : null,
+          article_url: articleUrl || null,
+        }),
+      });
+      const data = (await res.json()) as { report_id?: string; error?: string };
+      if (!res.ok || !data.report_id) throw new Error(data.error ?? `HTTP ${res.status}`);
+      router.push(`/report/${data.report_id}`);
+    } catch (e) {
+      setError((e as Error).message);
+      setReporting(false);
     }
   }
 
@@ -104,6 +134,10 @@ export default function CheckPage() {
             <label className="text-sm">
               Published at (UTC)
               <input type="datetime-local" value={publishedAt} onChange={(e) => setPublishedAt(e.target.value)} className={input} />
+            </label>
+            <label className="text-sm sm:col-span-2">
+              Article link (optional, to compare the text with the original page)
+              <input value={articleUrl} onChange={(e) => setArticleUrl(e.target.value)} placeholder="https://" className={input} />
             </label>
           </div>
           <button
@@ -209,15 +243,23 @@ export default function CheckPage() {
               </details>
             )}
 
-            <button disabled className="self-start rounded-full border border-line px-5 py-2 text-ink-soft">
-              Check against CoinGecko (next step)
+            <button
+              onClick={createReport}
+              disabled={reporting}
+              className="self-start rounded-full bg-accent px-5 py-2 font-medium text-white disabled:opacity-50"
+            >
+              {reporting ? "Checking and writing the report..." : "Check and create report"}
             </button>
+            {!publishedAt && claims.length > 0 && (
+              <p className="text-sm text-warn">Without the publication time, every claim will be inconclusive.</p>
+            )}
           </section>
         )}
       </main>
 
       <footer className="border-t border-line px-6 py-6 text-center text-xs text-ink-soft">
-        Not investment advice. This report verifies factual claims against market data only.
+        Not investment advice. This report verifies factual claims against market data only.{" "}
+        <a href="https://www.coingecko.com" className="underline">Data provided by CoinGecko</a>
       </footer>
     </div>
   );

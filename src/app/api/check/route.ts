@@ -3,10 +3,8 @@
 
 import { CoinGeckoError } from "@/lib/coingecko/client";
 import { checkClaim } from "@/lib/check/engine";
-import { validateClaims, type Claim, type RejectedClaim } from "@/lib/claims/schema";
+import { revalidateReviewed, MAX_REVIEWED_CLAIMS as MAX_CLAIMS } from "@/lib/claims/review";
 
-const MAX_CLAIMS = 20;
-const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const STATUS = { not_found: 404, rate_limited: 429, auth: 502, network: 502, bad_response: 502 } as const;
 
 export async function POST(request: Request) {
@@ -18,19 +16,7 @@ export async function POST(request: Request) {
   if (!Array.isArray(body?.claims)) return Response.json({ error: "Missing claims." }, { status: 400 });
   if (body.claims.length > MAX_CLAIMS) return Response.json({ error: `Too many claims (max ${MAX_CLAIMS}).` }, { status: 400 });
 
-  // Re-validate each reviewed claim: the quote must still be in the original text.
-  // The contract address may be added by the person in the review step, so it is kept
-  // when it is a valid Solana address even if it is not written in the text.
-  const claims: Claim[] = [];
-  const rejected: RejectedClaim[] = [];
-  for (const item of body.claims) {
-    const r = validateClaims({ claims: [item] }, text);
-    rejected.push(...r.rejected);
-    if (!r.claims[0]) continue;
-    const added = (item as { contract_address?: unknown })?.contract_address;
-    const contract = typeof added === "string" && SOLANA_ADDRESS.test(added.trim()) ? added.trim() : r.claims[0].contract_address;
-    claims.push({ ...r.claims[0], id: `c${claims.length + 1}`, contract_address: contract });
-  }
+  const { claims, rejected } = revalidateReviewed(body.claims, text);
   const publishedAt = typeof body.published_at === "string" && body.published_at.trim() ? body.published_at.trim() : null;
 
   try {

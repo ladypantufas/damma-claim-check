@@ -1,0 +1,175 @@
+// Step 6 of the DAMMA method: the report. It records steps 1 to 5 in order,
+// what could not be checked and why, which model and data were used and when.
+// The hash is computed over the canonical JSON of `report` (canonical.ts).
+
+import { randomUUID } from "node:crypto";
+import type { Extraction } from "../claims/gemini";
+import { reviewChanges } from "../claims/review";
+import type { Claim, NotCheckable } from "../claims/schema";
+import { checkClaim, levelContext, type CheckedClaim, type Verdict } from "../check/engine";
+import { CONCLUDES_MAX_GAP_SECONDS, MAX_GAP_SECONDS, PRICE_LEVEL_TOUCH_TOLERANCE, PRICE_LEVEL_WINDOW_SECONDS, TOLERANCES } from "../check/tolerances";
+import type { ProvenanceResult } from "../provenance";
+import { canonicalJson, sha256Hex } from "./canonical";
+
+export const REPORT_VERSION = "damma-claimcheck-v1";
+export const DISCLAIMER = "Not investment advice. This report verifies factual claims against market data only.";
+export const ATTRIBUTION = "Data provided by CoinGecko (https://www.coingecko.com)";
+
+export interface ReportInput {
+  text: string;
+  author_handle: string | null;
+  published_at: string | null;
+  article_url: string | null;
+}
+
+export interface StoredReport {
+  report: ReturnType<typeof assemble>;
+  sha256: string;
+}
+
+const pct = (x: number) => `${Number((x * 100).toPrecision(3))}%`;
+
+function methodText(): string {
+  const tol = Object.entries(TOLERANCES)
+    .map(([m, t]) => `${m} ${t.kind === "points" ? `${t.value} percentage points` : pct(t.value)}`)
+    .join(", ");
+  return [
+    "Step 1: a language model lists the numeric market claims in the text; every quote must be found in the text, and the person reviews the claims.",
+    "Step 2: the pasted text is compared with the linked page (sentences and numbers); a separate model call flags sentences that may come from another context; conclusions stated as fact without supporting data are flagged.",
+    "Step 3: the author handle is compared with the official X/Twitter account CoinGecko lists for the token; links are classified as primary or secondary; conflict-of-interest statements are found with a fixed phrase list; the article byline is compared with the page metadata.",
+    `Step 4 (News block rules): tolerances ${tol}. Volume outside tolerance is reported as a difference, not an error. Derivatives, chart levels, opinions and predictions are not checked. A past price move is compared with the hourly range of the ${PRICE_LEVEL_WINDOW_SECONDS / 3600} hours before publication.`,
+    `Step 5: values are taken from CoinGecko at the publication time. Data more than ${MAX_GAP_SECONDS.price / 3600} hours away is inconclusive. A result "concludes" only with a single data point within ${CONCLUDES_MAX_GAP_SECONDS / 60} minutes; otherwise it "indicates".`,
+  ].join(" ");
+}
+
+const LIMITATIONS = [
+  "Author identity and source content were not independently verified in this version.",
+  "AI-generated or AI-altered content is not detected in this version.",
+  "Earlier versions of the text and copies (plagiarism) are not searched in this version.",
+  `Tolerances, the ${PRICE_LEVEL_WINDOW_SECONDS / 3600}-hour window and the ${pct(PRICE_LEVEL_TOUCH_TOLERANCE)} touch tolerance are estimates, to be calibrated with a real test base.`,
+  "Reported trading volume can include wash trading (Cong et al., 2023, Crypto Wash Trading, Management Science).",
+  "Only Solana tokens identified by contract address and claims in US dollars are checked.",
+];
+
+function assemble(
+  id: string,
+  createdAt: string,
+  input: ReportInput,
+  extraction: Extraction,
+  reviewed: Claim[],
+  provenance: ProvenanceResult,
+  checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean })[],
+  notCheckable: (NotCheckable & { level_context: unknown })[],
+  check: { started_at: string; finished_at: string },
+) {
+  const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
+  const { integrity, authorship } = provenance;
+  return {
+    report_version: REPORT_VERSION,
+    report_id: id,
+    created_at: createdAt,
+    input,
+    summary: {
+      claims_checked: checked.length,
+      confirmed: count("confirmed"),
+      overstated: count("overstated"),
+      inaccurate: count("inaccurate"),
+      differs_from_coingecko: count("differs_from_coingecko"),
+      inconclusive: count("inconclusive"),
+      not_checkable: notCheckable.length,
+      flags: (extraction.context_flags ?? []).filter((f) => f.reason === "unsupported_conclusion").length + integrity.out_of_context.flags.length,
+    },
+    steps: {
+      step1_extraction: {
+        model: extraction.model,
+        prompt_version: extraction.prompt_version ?? null,
+        extracted_at: extraction.extracted_at,
+        fallback_reason: extraction.fallback_reason ?? null,
+        claims_found_by_model: extraction.claims.length,
+        claims_after_review: reviewed.length,
+        claims_edited_in_review: checked.filter((c) => c.edited_in_review).length,
+        contract_addresses_added_in_review: checked.filter((c) => c.address_added_in_review).length,
+        discarded_by_validation: extraction.rejected.length,
+      },
+      step2_alterations: {
+        alteration: integrity.alteration,
+        out_of_context: integrity.out_of_context,
+        unsupported_conclusions: (extraction.context_flags ?? []).filter((f) => f.reason === "unsupported_conclusion"),
+        earlier_sources: integrity.earlier_sources,
+        ai_generation: integrity.ai_generation,
+      },
+      step3_sources_and_authors: {
+        author: authorship.author,
+        sources: authorship.sources,
+        conflict_of_interest: authorship.conflict_of_interest,
+        byline: authorship.byline,
+        tokens: provenance.tokens,
+        token_errors: provenance.token_errors,
+      },
+      step4_news_block: {
+        tolerances: TOLERANCES,
+        price_level_window_seconds: PRICE_LEVEL_WINDOW_SECONDS,
+        price_level_touch_tolerance: PRICE_LEVEL_TOUCH_TOLERANCE,
+        not_checkable: notCheckable,
+      },
+      step5_cross_check: { started_at: check.started_at, finished_at: check.finished_at, claims: checked },
+    },
+    executor: {
+      extraction: { model: extraction.model, prompt_version: extraction.prompt_version ?? null, at: extraction.extracted_at },
+      out_of_context: { model: integrity.out_of_context.model, at: provenance.started_at },
+      provenance: { started_at: provenance.started_at, finished_at: provenance.finished_at },
+      cross_check: check,
+    },
+    data_sources: [...provenance.data_sources, ...checked.flatMap((c) => c.data_sources)],
+    method: methodText(),
+    limitations: LIMITATIONS,
+    disclaimer: DISCLAIMER,
+    attribution: ATTRIBUTION,
+  };
+}
+
+interface Deps {
+  check?: typeof checkClaim;
+  level?: typeof levelContext;
+  now?: () => Date;
+  id?: () => string;
+}
+
+/** Steps 4 and 5 for the reviewed claims, then the report. Steps 1 to 3 come in as results. */
+export async function buildReport(
+  input: ReportInput,
+  extraction: Extraction,
+  reviewed: Claim[],
+  provenance: ProvenanceResult,
+  deps: Deps = {},
+): Promise<StoredReport> {
+  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID } = deps;
+  const started_at = now().toISOString();
+  const checked = [];
+  for (const c of reviewed) {
+    const r = reviewChanges(c, extraction.claims);
+    checked.push({ ...(await check(c, input.published_at)), edited_in_review: r.edited, address_added_in_review: r.address_added });
+  }
+
+  const addressFor = (mention: string | null) => {
+    const m = (mention ?? "").toUpperCase().replace(/^\$/, "");
+    if (!m) return null;
+    const hit = provenance.tokens.find((t) => t.symbol?.toUpperCase() === m || t.name?.toUpperCase() === m || t.contract_address === mention);
+    return hit?.contract_address ?? reviewed.find((c) => (c.token_mention ?? "").toUpperCase().replace(/^\$/, "") === m)?.contract_address ?? null;
+  };
+  const notCheckable = [];
+  for (const n of extraction.not_checkable ?? []) {
+    let ctx = null;
+    if (n.reason === "price_level_analysis" && n.level) {
+      try {
+        ctx = await level(n, n.level.contract_address ?? addressFor(n.level.token_mention), input.published_at);
+      } catch {
+        ctx = null; // context only: a failure never blocks the report
+      }
+    }
+    notCheckable.push({ ...n, level_context: ctx });
+  }
+  const finished_at = now().toISOString();
+  const report = assemble(id(), finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at });
+  return { report, sha256: sha256Hex(canonicalJson(report)) };
+}
