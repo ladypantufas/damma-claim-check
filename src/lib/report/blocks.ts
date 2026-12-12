@@ -78,7 +78,7 @@ export function synthesis(
   r: {
     news?: { checked: number; confirmed: number; not_confirmed: number };
     journalistic?: { facts: number; with_source: number };
-    br_market?: { checked: number; confirmed: number; inaccurate: number };
+    br_market?: { checked: number; confirmed: number; inaccurate: number; differs: number };
     reputational?: { earlier_reports: number };
   },
 ): { lines: string[]; how_they_complement: string } {
@@ -86,7 +86,7 @@ export function synthesis(
   if (plan.news.run && r.news)
     lines.push(`News block: ${r.news.checked} market claim(s) cross-checked with CoinGecko, ${r.news.confirmed} confirmed, ${r.news.not_confirmed} not confirmed or inconclusive.`);
   if (plan.br_market?.run && r.br_market)
-    lines.push(`Brazilian market block: ${r.br_market.checked} number(s) on B3 stocks, Ibovespa or Selic checked against brapi.dev and Banco Central data, ${r.br_market.confirmed} confirmed, ${r.br_market.inaccurate} inaccurate, the rest inconclusive.`);
+    lines.push(`Brazilian market block: ${r.br_market.checked} number(s) on B3 stocks, Ibovespa or Selic checked against brapi.dev and Banco Central data, ${r.br_market.confirmed} confirmed, ${r.br_market.inaccurate} inaccurate, ${r.br_market.differs} differ from the source the text cites, the rest inconclusive.`);
   if (plan.journalistic.run && r.journalistic)
     lines.push(`Journalistic block: ${r.journalistic.facts} general factual statement(s), ${r.journalistic.with_source} with a source given in the text; none checked against other sources in this version.`);
   if (plan.reputational.run && r.reputational)

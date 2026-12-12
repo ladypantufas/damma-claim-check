@@ -8,6 +8,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadReport } from "@/lib/report/store";
 import type { StoredReport } from "@/lib/report/build";
+import { divergenceText } from "@/lib/market-br/check";
 
 type Report = StoredReport["report"];
 type CheckedClaim = Report["steps"]["step5_cross_check"]["claims"][number];
@@ -17,6 +18,7 @@ const VERDICT: Record<string, { label: string; help: string; cls: string }> = {
   overstated: { label: "Overstated", help: "Outside the tolerance, in the direction that favors the text's story.", cls: "bg-warn-soft text-warn" },
   inaccurate: { label: "Inaccurate", help: "Outside the tolerance.", cls: "bg-warn-soft text-warn" },
   differs_from_coingecko: { label: "Differs from CoinGecko", help: "Volume differs between data sources; this is not called an error.", cls: "bg-line text-foreground" },
+  differs_from_cited_source: { label: "Differs from the cited source", help: "The text names its own data source and our source gives another value. Not called an error; the report shows what diverges.", cls: "bg-line text-foreground" },
   inconclusive: { label: "Inconclusive", help: "The method could not decide. The reason is shown.", cls: "bg-line text-ink-soft" },
 };
 
@@ -25,13 +27,14 @@ const PLAIN: Record<string, { label: string; cls: string }> = {
   overstated: { label: "\u2191 Higher than the data", cls: "bg-warn-soft text-warn" },
   inaccurate: { label: "\u2717 Does not match", cls: "bg-warn-soft text-warn" },
   differs_from_coingecko: { label: "\u2260 Differs from CoinGecko", cls: "bg-warn-soft text-warn" },
+  differs_from_cited_source: { label: "\u2260 Differs from the cited source", cls: "bg-warn-soft text-warn" },
   inconclusive: { label: "? Could not decide", cls: "bg-line text-ink-soft" },
 };
 
 function headline(s: Report["summary"]) {
   const n = s.claims_checked;
-  if (n === 0) return { tag: "No market numbers to check", cls: "bg-line text-ink-soft", text: "This text has no market numbers we could compare with CoinGecko." };
-  const text = `${s.confirmed} of ${n} market number${n === 1 ? "" : "s"} match CoinGecko data`;
+  if (n === 0) return { tag: "No market numbers to check", cls: "bg-line text-ink-soft", text: "This text has no market numbers we could compare with market data." };
+  const text = `${s.confirmed} of ${n} market number${n === 1 ? "" : "s"} match the market data`;
   if (s.confirmed === n) return { tag: "Numbers match", cls: "bg-accent-soft text-accent", text };
   if (s.overstated + s.inaccurate === 0) return { tag: "Mostly matches", cls: "bg-accent-soft text-accent", text };
   return { tag: "Some numbers do not match", cls: "bg-warn-soft text-warn", text };
@@ -43,7 +46,9 @@ function keepInMind(r: Report): string[] {
   const s3 = r.steps.step3_sources_and_authors;
   const out: string[] = [];
   const bad = s.overstated + s.inaccurate;
-  if (bad) out.push(`${bad} number${bad === 1 ? " does" : "s do"} not match CoinGecko data at the time of publication.`);
+  if (bad) out.push(`${bad} number${bad === 1 ? " does" : "s do"} not match market data at the time of publication.`);
+  const cited = s.differs_from_cited_source ?? 0;
+  if (cited) out.push(`${cited} number${cited === 1 ? "" : "s"} differ${cited === 1 ? "s" : ""} from our data source, but the text names its own source. This is not called an error; each case shows what diverges.`);
   if (s.differs_from_coingecko) out.push(`${s.differs_from_coingecko} volume number${s.differs_from_coingecko === 1 ? "" : "s"} differ${s.differs_from_coingecko === 1 ? "s" : ""} from CoinGecko. Data sources often report volume differently, so this is not called an error.`);
   if (s2.out_of_context.flags.length) out.push(`${s2.out_of_context.flags.length} sentence(s) may come from another context, such as an ad.`);
   if (s2.unsupported_conclusions.length) out.push(`${s2.unsupported_conclusions.length} conclusion(s) are stated as fact without supporting data in the text.`);
@@ -159,7 +164,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             {s.claims_checked > 0 && (
               <div className="flex h-2.5 overflow-hidden rounded-full bg-card" aria-hidden>
                 <div className="bg-accent" style={{ flex: s.confirmed }} />
-                <div className="bg-warn" style={{ flex: s.overstated + s.inaccurate + s.differs_from_coingecko }} />
+                <div className="bg-warn" style={{ flex: s.overstated + s.inaccurate + s.differs_from_coingecko + (s.differs_from_cited_source ?? 0) }} />
                 <div className="bg-line" style={{ flex: s.inconclusive }} />
               </div>
             )}
@@ -274,6 +279,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
                 <li key={c.metric + c.asset + c.claimed_value}>
                   <span className="font-medium">{c.verdict}:</span> &ldquo;{c.quote}&rdquo;
                   <span className="block pl-4 text-ink-soft">{c.detail} Source: {c.data_source}.</span>
+                  {c.divergence && <span className="block pl-4 text-ink-soft">What diverges: {divergenceText(c.divergence)}</span>}
                 </li>
               ))}
             </ul>
@@ -319,13 +325,13 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
           </ul>
         </Section>
 
-        <Section n={5} title="Cross-check with CoinGecko data">
+        <Section n={5} title="Cross-check with market data">
           <ul className="grid gap-1 text-xs text-ink-soft sm:grid-cols-2">
             {Object.entries(VERDICT).map(([k, v]) => <li key={k}><strong>{v.label}:</strong> {v.help}</li>)}
           </ul>
           <p className="text-sm">
             {s.claims_checked} claim(s) checked: {s.confirmed} confirmed, {s.overstated} overstated, {s.inaccurate} inaccurate,{" "}
-            {s.differs_from_coingecko} differ from CoinGecko, {s.inconclusive} inconclusive. {s.not_checkable} statement(s) could not be checked and{" "}
+            {s.differs_from_coingecko} differ from CoinGecko, {s.differs_from_cited_source ?? 0} differ from the source the text cites, {s.inconclusive} inconclusive (all blocks). {s.not_checkable} statement(s) could not be checked and{" "}
             {s.flags} sentence(s) were flagged. Each claim is shown above.
           </p>
         </Section>

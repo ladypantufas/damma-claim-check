@@ -73,19 +73,29 @@ function assemble(
   step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null },
 ) {
   const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
+  const br = step4.brMarket ?? [];
+  const brCount = (v: BrCheckedClaim["verdict"]) => br.filter((c) => c.verdict === v).length;
   const { integrity, authorship } = provenance;
   return {
     report_version: REPORT_VERSION,
     report_id: id,
     created_at: createdAt,
     input,
+    // Totals over every block that checks numbers against data (News and Brazilian market), approved 12/12/2026.
     summary: {
-      claims_checked: checked.length,
-      confirmed: count("confirmed"),
+      claims_checked: checked.length + br.length,
+      confirmed: count("confirmed") + brCount("confirmed"),
       overstated: count("overstated"),
-      inaccurate: count("inaccurate"),
+      inaccurate: count("inaccurate") + brCount("inaccurate"),
       differs_from_coingecko: count("differs_from_coingecko"),
-      inconclusive: count("inconclusive"),
+      differs_from_cited_source: brCount("differs_from_cited_source"),
+      inconclusive: count("inconclusive") + brCount("inconclusive"),
+      by_block: {
+        news: { checked: checked.length, confirmed: count("confirmed"), overstated: count("overstated"), inaccurate: count("inaccurate"), differs_from_coingecko: count("differs_from_coingecko"), inconclusive: count("inconclusive") },
+        br_market: step4.brMarket
+          ? { checked: br.length, confirmed: brCount("confirmed"), inaccurate: brCount("inaccurate"), differs_from_cited_source: brCount("differs_from_cited_source"), inconclusive: brCount("inconclusive") }
+          : null,
+      },
       not_checkable: notCheckable.length,
       flags: (extraction.context_flags ?? []).filter((f) => f.reason === "unsupported_conclusion").length + integrity.out_of_context.flags.length,
     },
@@ -127,7 +137,7 @@ function assemble(
         synthesis: synthesis(step4.plan, {
           news: { checked: checked.length, confirmed: count("confirmed"), not_confirmed: checked.length - count("confirmed") },
           br_market: step4.brMarket
-            ? { checked: step4.brMarket.length, confirmed: step4.brMarket.filter((c) => c.verdict === "confirmed").length, inaccurate: step4.brMarket.filter((c) => c.verdict === "inaccurate").length }
+            ? { checked: br.length, confirmed: brCount("confirmed"), inaccurate: brCount("inaccurate"), differs: brCount("differs_from_cited_source") }
             : undefined,
           journalistic: step4.journalistic ? { facts: step4.journalistic.facts.length, with_source: step4.journalistic.facts.filter((f) => f.source_in_text).length } : undefined,
           reputational: step4.reputational ? { earlier_reports: step4.reputational.records.reduce((a, t) => a + t.earlier_reports, 0) } : undefined,

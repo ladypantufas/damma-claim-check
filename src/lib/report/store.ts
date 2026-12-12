@@ -55,6 +55,13 @@ export async function saveReport(r: StoredReport, hash: string, topicBlock = "ne
       [rep.report_id, c.id, c.metric, c.claimed_value, c.verdict, c.evidence_strength, c.found_by_models?.length ?? 0, c.edited_in_review ? 1 : 0, c.token?.coingecko_id ?? c.contract_address ?? null],
     );
   }
+  // Brazilian market numbers count in the track record too (approved 12/12/2026). Found by rules, so 0 models.
+  for (const [i, c] of (rep.steps.step4_br_market_block?.claims ?? []).entries()) {
+    await db.run(
+      "INSERT INTO claims (report_id, claim_id, metric, claimed_value, verdict, evidence_strength, found_by_models, edited_in_review, token_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [rep.report_id, `br${i + 1}`, c.metric, c.claimed_value, c.verdict, c.evidence_strength, 0, 0, c.asset],
+    );
+  }
 }
 
 export async function loadReport(id: string): Promise<StoredReport | null> {

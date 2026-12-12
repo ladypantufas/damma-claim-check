@@ -69,3 +69,22 @@ test("review: claims sharing one quote are matched by value; added address is no
   assert.deepEqual(reviewChanges({ ...b, contract_address: "X" }, [a, b]), { edited: false, address_added: true, found_by: [] });
   assert.deepEqual(reviewChanges({ ...b, claimed_value: 25 }, [a, b]), { edited: true, address_added: false, found_by: [] });
 });
+
+test("summary counts every block that checks numbers (News + Brazilian market)", async () => {
+  const checked = { ...claim, verdict: "confirmed", inconclusive_reason: null, difference: "+0.5 pp", explanation: "ok", evidence_strength: "concludes", evidence_note: null, data_gap_seconds: 60,
+    checked_at_time: null, coingecko_value_at_publication: 11.5, coingecko_range_at_publication: null, coingecko_value_now: null, token: null, data_sources: [] } as CheckedClaim;
+  const br = async () => [
+    { quote: "a", metric: "weekly_change_pct", asset: "NATU3", claimed_value: 3.99, verdict: "confirmed", source_value: 3.99, evidence_strength: "indicates", detail: "-", data_source: "brapi.dev" },
+    { quote: "b", metric: "weekly_change_pct", asset: "VIVT3", claimed_value: 0.9, verdict: "differs_from_cited_source", source_value: 1.07, evidence_strength: "indicates", detail: "-", data_source: "brapi.dev" },
+    { quote: "c", metric: "index_points", asset: "^BVSP", claimed_value: 164174.38, verdict: "inaccurate", source_value: 165174.38, evidence_strength: "concludes", detail: "-", data_source: "brapi.dev" },
+  ] as Awaited<ReturnType<typeof import("../src/lib/market-br/check").checkBrClaims>>;
+  const r = await buildReport({ text: "O Ibovespa caiu 3% na semana, com 164.174,38 pontos.", author_handle: null, published_at: "2026-12-12T15:00:00Z", article_url: null }, extraction, [claim], provenance,
+    { check: async () => checked, brCheck: br, now: () => new Date("2026-12-12T16:00:00Z"), id: () => "00000000-0000-4000-8000-000000000001" });
+  const s = r.report.summary;
+  assert.equal(s.claims_checked, 4);
+  assert.equal(s.confirmed, 2);
+  assert.equal(s.inaccurate, 1);
+  assert.equal(s.differs_from_cited_source, 1);
+  assert.equal(s.by_block.news.checked, 1);
+  assert.equal(s.by_block.br_market?.checked, 3);
+});
