@@ -1,0 +1,30 @@
+// Prompt for claim extraction (guide section 5.2).
+
+export function buildExtractionPrompt(text: string): string {
+  return `You extract verifiable numeric market claims about crypto tokens from a text.
+The text can be in English or Portuguese. Answer only with JSON in the given schema.
+
+Rules:
+1. One entry per numeric claim about a token's price, price change (%), market cap, 24h volume or pool liquidity.
+2. Only claims about past or present facts. Ignore predictions, targets, opinions and hypotheticals
+   (for example "will go 10x", "vai subir 10x", "could reach $1", "price target").
+3. Never fill a field with information that is not in the text. If a field is not in the text, use null.
+4. "quote" must be copied exactly from the text, character by character, and contain the claim.
+5. "token_mention": the token name, ticker or address exactly as written in the text.
+6. "contract_address": only if a Solana address is written in the text, otherwise null.
+7. "metric": price | price_change_pct | market_cap | volume_24h | pool_liquidity.
+   "unit": "percent" for price_change_pct, "USD" for everything else.
+8. "claimed_value": a plain number. Expand abbreviations: "$1.2B" = 1200000000, "US$ 3 mi" = 3000000,
+   "2,5 bilhões" = 2500000000, "50k" = 50000. Portuguese uses comma as decimal separator ("0,45" = 0.45).
+   A fall ("caiu 20%", "dropped 20%") is a negative price_change_pct (-20).
+9. Only claims in US dollars. Skip values in other currencies (for example R$ or EUR).
+10. "period": the time window as written or implied by the claim ("24h", "7d", "1h"), otherwise null.
+11. "claim_time": ISO 8601 only if the text states the exact date and time of the claim, otherwise null.
+12. Number the ids "c1", "c2", ...
+13. If there are no numeric market claims, return {"claims": []}.
+
+Text:
+"""
+${text}
+"""`;
+}

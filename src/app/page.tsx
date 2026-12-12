@@ -1,5 +1,7 @@
 // Home: DAMMA Wallet shell. Features arrive in later stages.
 
+import Link from "next/link";
+
 const sections = [
   {
     title: "News",
@@ -8,6 +10,7 @@ const sections = [
   {
     title: "Check a text",
     body: "Paste any text in English or Portuguese and get a report on its numeric market claims.",
+    href: "/check",
   },
   {
     title: "Watchlist",
@@ -45,7 +48,13 @@ export default function Home() {
             >
               <h2 className="mb-2 font-semibold">{s.title}</h2>
               <p className="text-sm text-ink-soft">{s.body}</p>
-              <p className="mt-4 font-mono text-xs text-accent">Coming soon</p>
+              {"href" in s && s.href ? (
+                <Link href={s.href} className="mt-4 inline-block font-mono text-xs text-accent underline">
+                  Open
+                </Link>
+              ) : (
+                <p className="mt-4 font-mono text-xs text-accent">Coming soon</p>
+              )}
             </div>
           ))}
         </section>

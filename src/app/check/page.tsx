@@ -1,0 +1,205 @@
+"use client";
+
+// Check a text: paste a post, extract its numeric claims and review them.
+// The check against CoinGecko data arrives in stage 3.
+
+import { useState } from "react";
+import Link from "next/link";
+import { METRICS, expectedUnit, type Claim, type Metric, type RejectedClaim } from "@/lib/claims/schema";
+
+const METRIC_LABEL: Record<Metric, string> = {
+  price: "Price (USD)",
+  price_change_pct: "Price change (%)",
+  market_cap: "Market cap (USD)",
+  volume_24h: "Volume 24h (USD)",
+  pool_liquidity: "Pool liquidity (USD)",
+};
+
+interface ExtractResponse {
+  claims: Claim[];
+  rejected: RejectedClaim[];
+  warnings: string[];
+  model: string;
+  extracted_at: string;
+  error?: string;
+}
+
+const input = "w-full rounded-lg border border-line bg-card px-2 py-1 text-sm";
+
+export default function CheckPage() {
+  const [text, setText] = useState("");
+  const [author, setAuthor] = useState("");
+  const [publishedAt, setPublishedAt] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [claims, setClaims] = useState<Claim[] | null>(null);
+  const [meta, setMeta] = useState<Omit<ExtractResponse, "claims"> | null>(null);
+
+  async function extract() {
+    setLoading(true);
+    setError(null);
+    setClaims(null);
+    setMeta(null);
+    try {
+      const res = await fetch("/api/extract", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      const data = (await res.json()) as ExtractResponse;
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      const { claims: found, ...rest } = data;
+      setClaims(found);
+      setMeta(rest);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function update(i: number, patch: Partial<Claim>) {
+    setClaims((cs) => cs && cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  }
+
+  function remove(i: number) {
+    setClaims((cs) => cs && cs.filter((_, j) => j !== i).map((c, j) => ({ ...c, id: `c${j + 1}` })));
+  }
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 py-10">
+        <header className="flex flex-col gap-2">
+          <Link href="/" className="font-mono text-xs uppercase tracking-[0.2em] text-accent">
+            DAMMA Wallet
+          </Link>
+          <h1 className="text-3xl font-semibold">Check a text</h1>
+          <p className="text-ink-soft">
+            Paste a post or article in English or Portuguese. We find its numeric market claims so you can
+            review them before the check.
+          </p>
+        </header>
+
+        <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={6}
+            maxLength={8000}
+            placeholder="Paste the text here"
+            className="w-full rounded-lg border border-line p-3"
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm">
+              Author handle (optional)
+              <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="@handle" className={input} />
+            </label>
+            <label className="text-sm">
+              Published at (UTC)
+              <input type="datetime-local" value={publishedAt} onChange={(e) => setPublishedAt(e.target.value)} className={input} />
+            </label>
+          </div>
+          <button
+            onClick={extract}
+            disabled={loading || !text.trim()}
+            className="self-start rounded-full bg-accent px-5 py-2 font-medium text-white disabled:opacity-50"
+          >
+            {loading ? "Reading the text..." : "Find claims"}
+          </button>
+          {error && <p className="text-sm text-warn">{error}</p>}
+        </section>
+
+        {claims && (
+          <section className="flex flex-col gap-4">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-xl font-semibold">Review the claims ({claims.length})</h2>
+              {meta && <p className="font-mono text-xs text-ink-soft">Extracted by {meta.model}</p>}
+            </div>
+
+            {claims.length === 0 && (
+              <p className="rounded-2xl border border-line bg-card p-5 text-ink-soft">
+                No numeric market claims found in this text.
+              </p>
+            )}
+
+            {claims.map((c, i) => (
+              <div key={c.id} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
+                <div className="flex items-start justify-between gap-4">
+                  <blockquote className="border-l-4 border-accent pl-3 italic">&ldquo;{c.quote}&rdquo;</blockquote>
+                  <button onClick={() => remove(i)} className="text-sm text-warn underline">
+                    Remove
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <label className="text-sm">
+                    Metric
+                    <select
+                      value={c.metric}
+                      onChange={(e) => {
+                        const metric = e.target.value as Metric;
+                        update(i, { metric, unit: expectedUnit(metric) });
+                      }}
+                      className={input}
+                    >
+                      {METRICS.map((m) => (
+                        <option key={m} value={m}>{METRIC_LABEL[m]}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-sm">
+                    Claimed value ({c.unit === "percent" ? "%" : "USD"})
+                    <input
+                      type="number"
+                      step="any"
+                      value={Number.isFinite(c.claimed_value) ? c.claimed_value : ""}
+                      onChange={(e) => update(i, { claimed_value: e.target.valueAsNumber })}
+                      className={input}
+                    />
+                  </label>
+                  <label className="text-sm">
+                    Period
+                    <input value={c.period ?? ""} onChange={(e) => update(i, { period: e.target.value || null })} placeholder="e.g. 24h" className={input} />
+                  </label>
+                  <label className="text-sm">
+                    Token as written
+                    <input value={c.token_mention ?? ""} onChange={(e) => update(i, { token_mention: e.target.value || null })} className={input} />
+                  </label>
+                  <label className="text-sm sm:col-span-2">
+                    Contract address
+                    <input
+                      value={c.contract_address ?? ""}
+                      onChange={(e) => update(i, { contract_address: e.target.value.trim() || null })}
+                      placeholder="Needed to identify the token"
+                      className={`${input} font-mono`}
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+
+            {meta && (meta.rejected.length > 0 || meta.warnings.length > 0) && (
+              <details className="rounded-2xl border border-line bg-card p-5 text-sm text-ink-soft">
+                <summary>
+                  Validation notes ({meta.rejected.length} discarded, {meta.warnings.length} fields cleared)
+                </summary>
+                <p className="mt-2">Anything the model returned that is not in the text is discarded or cleared.</p>
+                <ul className="mt-2 list-disc pl-5">
+                  {meta.rejected.map((r, i) => <li key={`r${i}`}>Discarded: {r.reason}</li>)}
+                  {meta.warnings.map((w, i) => <li key={`w${i}`}>{w}</li>)}
+                </ul>
+              </details>
+            )}
+
+            <button disabled className="self-start rounded-full border border-line px-5 py-2 text-ink-soft">
+              Check against CoinGecko (next step)
+            </button>
+          </section>
+        )}
+      </main>
+
+      <footer className="border-t border-line px-6 py-6 text-center text-xs text-ink-soft">
+        Not investment advice. This report verifies factual claims against market data only.
+      </footer>
+    </div>
+  );
+}
