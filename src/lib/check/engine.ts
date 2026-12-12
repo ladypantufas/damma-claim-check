@@ -2,7 +2,7 @@
 // `checkClaim` fetches the CoinGecko data and calls it.
 
 import type { Claim, Metric, Qualifier } from "../claims/schema";
-import { MAX_GAP_SECONDS, TOLERANCES, periodSeconds } from "./tolerances";
+import { CONCLUDES_MAX_GAP_SECONDS, INDICATES_ONLY, MAX_GAP_SECONDS, TOLERANCES, periodSeconds } from "./tolerances";
 
 export type Verdict = "confirmed" | "overstated" | "inaccurate" | "inconclusive";
 export type InconclusiveReason =
@@ -20,6 +20,15 @@ export interface Observed {
   gap_seconds: number;
   /** Price only: lowest and highest price traded around the claim time. */
   range?: { low: number; high: number };
+}
+
+export type EvidenceStrength = "concludes" | "indicates";
+
+/** "concludes" only for a single data point close to the claim time. Inconclusive verdicts have none. */
+export function evidenceStrength(verdict: Verdict, observed: Observed | null, metric?: Metric): EvidenceStrength | null {
+  if (verdict === "inconclusive" || !observed) return null;
+  if (metric && INDICATES_ONLY[metric]) return "indicates";
+  return !observed.range && observed.gap_seconds <= CONCLUDES_MAX_GAP_SECONDS ? "concludes" : "indicates";
 }
 
 export interface Classification {
@@ -145,6 +154,11 @@ import { getMarketAt, type DataSource, type MarketSnapshot } from "../coingecko/
 import { CoinGeckoError } from "../coingecko/client";
 
 export interface CheckedClaim extends Claim, Classification {
+  evidence_strength: EvidenceStrength | null;
+  /** Why the strength is limited for this metric, with the reference. */
+  evidence_note: string | null;
+  /** Largest distance between the claim time and the CoinGecko data used. */
+  data_gap_seconds: number | null;
   checked_at_time: string | null;
   coingecko_value_at_publication: number | null;
   /** Price only: low and high traded around the publication time, when CoinGecko has them. */
@@ -183,6 +197,9 @@ export async function checkClaim(
     coingecko_value_now: null as number | null,
     token: null as CheckedClaim["token"],
     data_sources: [] as DataSource[],
+    evidence_strength: null as EvidenceStrength | null,
+    evidence_note: null as string | null,
+    data_gap_seconds: null as number | null,
   };
   const done = (c: Classification): CheckedClaim => ({ ...base, ...c });
 
@@ -248,7 +265,11 @@ export async function checkClaim(
         /* context only */
       }
     }
-    return done(classify(claim.metric, claim.claimed_value, observed, claim.qualifier ?? "exact"));
+    const result = classify(claim.metric, claim.claimed_value, observed, claim.qualifier ?? "exact");
+    base.evidence_strength = evidenceStrength(result.verdict, observed, claim.metric);
+    base.evidence_note = base.evidence_strength ? (INDICATES_ONLY[claim.metric] ?? null) : null;
+    base.data_gap_seconds = observed?.gap_seconds ?? null;
+    return done(result);
   } catch (e) {
     if (e instanceof CoinGeckoError && e.kind === "not_found") {
       return done(inconclusive("ambiguous_token", "This contract address was not found on CoinGecko."));

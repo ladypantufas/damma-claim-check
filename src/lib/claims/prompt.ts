@@ -26,7 +26,11 @@ Rules:
 11. "period": the time window as written or implied by the claim ("24h", "7d", "1h"), otherwise null.
 12. "claim_time": ISO 8601 only if the text states the exact date and time of the claim, otherwise null.
 13. Number the ids "c1", "c2", ...
-14. If there are no numeric market claims, return {"claims": []}.
+14. If there are no numeric market claims, use "claims": [].
+15. "not_checkable": statements about tokens or markets that are not numeric market claims, copied exactly in "quote".
+    "reason": "opinion_or_prediction" for opinions, predictions, targets and judgments ("will go 10x",
+    "best project this cycle", "vai explodir"); "non_numeric_fact" for facts without a market number
+    ("listed on Binance", "partnership with Visa announced", "o time lançou a v2"). Empty list if none.
 
 Text:
 """

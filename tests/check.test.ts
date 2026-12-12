@@ -155,3 +155,13 @@ test("'volume under $1M' with real $5M: inaccurate", () =>
   assert.equal(classify("volume_24h", 1e6, ok(5e6), "at_most").verdict, "inaccurate"));
 test("approximate behaves like exact", () =>
   assert.equal(classify("price_change_pct", 5, ok(4.2), "approximate").verdict, "confirmed"));
+
+import { evidenceStrength } from "../src/lib/check/engine";
+test("evidence: close single point concludes, range or volume only indicates", () => {
+  assert.equal(evidenceStrength("confirmed", { value: 1, gap_seconds: 60 }, "price"), "concludes");
+  assert.equal(evidenceStrength("confirmed", { value: 1, gap_seconds: 60, range: { low: 1, high: 1 } }, "price"), "indicates");
+  assert.equal(evidenceStrength("confirmed", { value: 1, gap_seconds: 3600 }, "market_cap"), "indicates");
+  assert.equal(evidenceStrength("inaccurate", { value: 1, gap_seconds: 60 }, "volume_24h"), "indicates");
+  assert.equal(evidenceStrength("confirmed", { value: 1, gap_seconds: 60 }, "pool_liquidity"), "indicates");
+  assert.equal(evidenceStrength("inconclusive", { value: 1, gap_seconds: 60 }, "price"), null);
+});

@@ -34,8 +34,22 @@ export interface RejectedClaim {
   reason: string;
 }
 
+/**
+ * Statements kept in the report but not checked (guide 5.4), with the reason:
+ * opinions and predictions can never be checked; facts without a number
+ * ("listed on X", "partnership with Y") are facts this version does not check.
+ */
+export const NOT_CHECKABLE_REASONS = ["opinion_or_prediction", "non_numeric_fact"] as const;
+export type NotCheckableReason = (typeof NOT_CHECKABLE_REASONS)[number];
+export interface NotCheckable {
+  quote: string;
+  reason: NotCheckableReason;
+}
+
 export interface ValidationResult {
   claims: Claim[];
+  /** Missing in extractions saved before this field existed. */
+  not_checkable?: NotCheckable[];
   rejected: RejectedClaim[];
   /** Fields that were set to null because they were not found in the text. */
   warnings: string[];
@@ -75,8 +89,16 @@ export const CLAIMS_JSON_SCHEMA = {
         ],
       },
     },
+    not_checkable: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { quote: { type: "string" }, reason: { type: "string", enum: [...NOT_CHECKABLE_REASONS] } },
+        required: ["quote", "reason"],
+      },
+    },
   },
-  required: ["claims"],
+  required: ["claims", "not_checkable"],
 } as const;
 
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -202,5 +224,26 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
       claim_time: claimTime,
     });
   }
+  result.not_checkable = notCheckable(raw.not_checkable, text, result);
   return result;
+}
+
+/** Keep only items whose quote is really in the text and whose reason is known. Duplicates are dropped. */
+function notCheckable(raw: unknown, normalizedText: string, result: ValidationResult): NotCheckable[] {
+  if (!Array.isArray(raw)) return [];
+  const out: NotCheckable[] = [];
+  for (const item of raw) {
+    const quote = isObj(item) ? strOrNull(item.quote) : null;
+    const reason = isObj(item) ? item.reason : null;
+    if (!quote || !NOT_CHECKABLE_REASONS.includes(reason as NotCheckableReason)) {
+      result.rejected.push({ raw: item, reason: "not_checkable_invalid" });
+      continue;
+    }
+    if (!normalizedText.includes(normalizeForMatch(quote))) {
+      result.rejected.push({ raw: item, reason: "not_checkable_quote_not_in_text" });
+      continue;
+    }
+    if (!out.some((o) => o.quote === quote)) out.push({ quote, reason: reason as NotCheckableReason });
+  }
+  return out;
 }

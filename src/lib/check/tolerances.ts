@@ -42,3 +42,20 @@ export function periodSeconds(period: string | null): number | null {
  * 01/12/2026). ESTIMATE: calibrate with the team's test base.
  */
 export const PRICE_RANGE_LOOKBACK_SECONDS = 3600;
+
+/**
+ * Evidence strength (guide 5.4). A verdict "concludes" only when the data point is
+ * within this many seconds of the claim time and is a single value. Hourly data and
+ * price compared with the hour's low-high range only "indicate".
+ */
+export const CONCLUDES_MAX_GAP_SECONDS = 15 * 60;
+
+/**
+ * Metrics that never "conclude": reported volume and liquidity can be inflated
+ * by wash trading, so a match with CoinGecko data only indicates.
+ * Reference: Cong, Li, Tang and Yang (2023), "Crypto Wash Trading", Management Science.
+ */
+export const INDICATES_ONLY: Partial<Record<Metric, string>> = {
+  volume_24h: "Reported trading volume can include wash trading (Cong et al., 2023, Crypto Wash Trading, Management Science), so this result only indicates.",
+  pool_liquidity: "Pool liquidity can be moved or inflated in a short time, and related volume can include wash trading (Cong et al., 2023, Crypto Wash Trading, Management Science), so this result only indicates.",
+};

@@ -21,6 +21,8 @@ export class ExtractionError extends Error {
 
 export interface Extraction extends ValidationResult {
   model: string;
+  /** Short hash of the prompt text, for the report's executor record. */
+  prompt_version?: string;
   extracted_at: string;
   /** true when this result came from the cache and the model was not called again. */
   cache_hit: boolean;
@@ -29,7 +31,7 @@ export interface Extraction extends ValidationResult {
 }
 
 /** Changes whenever the prompt text changes, so old cached results are not reused. */
-const PROMPT_VERSION = createHash("sha256").update(buildExtractionPrompt("")).digest("hex").slice(0, 12);
+export const PROMPT_VERSION = createHash("sha256").update(buildExtractionPrompt("")).digest("hex").slice(0, 12);
 
 /** Identical requests running at the same time share one model call. */
 const inFlight = new Map<string, Promise<Extraction>>();
@@ -48,6 +50,7 @@ export async function extractClaims(text: string, { fresh = false }: { fresh?: b
     if (pending) return pending;
   }
   const call = callWithFallback(text, model)
+    .then((r) => ({ ...r, prompt_version: PROMPT_VERSION }))
     .then(async (result) => {
       await cacheSet(key, result);
       return result;

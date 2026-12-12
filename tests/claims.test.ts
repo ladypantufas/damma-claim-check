@@ -80,3 +80,18 @@ test("qualifier comes from the quote, not from the model alone", () => {
   assert.equal(qualifierFromQuote("at_least", "overall up 5%"), "exact"); // "overall" is not "over"
   assert.equal(qualifierFromQuote(undefined, "Over 5%"), "exact"); // old claims without the field
 });
+
+test("not_checkable keeps the reason and drops quotes not in the text", () => {
+  const t = "JUP will go 10x. JUP was listed on Binance.";
+  const r = validateClaims({ claims: [], not_checkable: [
+    { quote: "JUP will go 10x.", reason: "opinion_or_prediction" },
+    { quote: "JUP was listed on Binance.", reason: "non_numeric_fact" },
+    { quote: "Invented sentence.", reason: "non_numeric_fact" },
+    { quote: "JUP will go 10x.", reason: "something_else" },
+  ] }, t);
+  assert.deepEqual(r.not_checkable, [
+    { quote: "JUP will go 10x.", reason: "opinion_or_prediction" },
+    { quote: "JUP was listed on Binance.", reason: "non_numeric_fact" },
+  ]);
+  assert.equal(r.rejected.length, 2);
+});
