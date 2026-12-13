@@ -1,0 +1,198 @@
+{
+  "version": "0.2",
+  "updated": "2026-12-13",
+  "how_to_read": "Each expectation points to a field of the report (path syntax in src/lib/golden/expect.ts) and says what must or must not be there. 'open' = known failure from the failure log (registro-falhas.md) that is not fixed yet: it is expected to fail and does not count as a regression. Real texts are NOT in this repository (copyright): text_file is relative to the folder given to scripts/golden.ts.",
+  "cases": [
+    {
+      "id": "CO-01",
+      "name": "Money Times, MP 1.303 (June 2025)",
+      "text_file": "hackathon/wip/textos-teste-1312/moneytimes.txt",
+      "published_at": "2025-06-12T18:41:37Z",
+      "article_url": "https://www.moneytimes.com.br/entenda-o-impacto-da-nova-mp-que-tributa-investimentos-kda/",
+      "author_handle": "Kaype Abreu",
+      "expect": [
+        {
+          "covers": "F01",
+          "path": "steps.step2_alterations.out_of_context.flags[].quote",
+          "must_not_contain": "Por Kaype Abreu"
+        },
+        {
+          "covers": "F01",
+          "path": "steps.step2_alterations.out_of_context.flags[].quote",
+          "must_not_contain": "12 jun 2025"
+        },
+        {
+          "covers": "F02",
+          "path": "steps.step3_sources_and_authors.people_and_organizations_quoted.attributed[].quote",
+          "must_not_contain": "Lula"
+        },
+        {
+          "covers": "F02",
+          "path": "steps.step4_news_block.not_checkable[].quote",
+          "must_not_contain": "Lula"
+        },
+        {
+          "covers": "F03",
+          "path": "summary.flags",
+          "max": 1
+        },
+        {
+          "covers": "F03",
+          "path": "steps.step2_alterations.page_elements_ignored[].quote",
+          "must_contain": "LEIA TAMBÉM"
+        },
+        {
+          "covers": "F05",
+          "open": true,
+          "path": "steps.step3_sources_and_authors.sources[?ref~'1\\.303'].validity",
+          "must_exist": true
+        },
+        {
+          "covers": "F06",
+          "open": true,
+          "path": "warnings[].code",
+          "must_contain": "text_older_than_threshold"
+        },
+        {
+          "covers": "F24",
+          "path": "steps.step3_sources_and_authors.byline_in_text.name",
+          "equals": "Kaype Abreu"
+        },
+        {
+          "covers": "keep",
+          "path": "steps.step3_sources_and_authors.sources[].ref",
+          "must_contain": "Medida Provisória nº 1.303"
+        },
+        {
+          "covers": "keep",
+          "path": "steps.step4_journalistic_block.facts",
+          "min_count": 3
+        }
+      ]
+    },
+    {
+      "id": "CO-02",
+      "name": "Bloomberg Linea, robots and the 6x1 schedule",
+      "text_file": "hackathon/wip/textos-teste-1312/bloomberglinea.txt",
+      "published_at": "2026-12-12T16:07:41Z",
+      "article_url": "https://www.bloomberglinea.com.br/negocios/robos-chineses-se-multiplicam-em-padarias-de-sp-as-vesperas-do-fim-da-escala-6x1/",
+      "author_handle": "Sérgio Ripardo",
+      "expect": [
+        {
+          "covers": "F18",
+          "open": true,
+          "rule": "same_speaker_same_interested_flag",
+          "speakers": [
+            "Kellie Tang",
+            "Tang"
+          ]
+        },
+        {
+          "covers": "F18",
+          "open": true,
+          "path": "steps.step3_sources_and_authors.people_and_organizations_quoted.attributed[?speaker='Kellie Tang'].interested_source",
+          "equals": true
+        },
+        {
+          "covers": "CR1",
+          "path": "steps.step3_sources_and_authors.people_and_organizations_quoted.attributed[].quote",
+          "must_not_contain": "Leia também"
+        },
+        {
+          "covers": "CR1",
+          "path": "steps.step2_alterations.out_of_context.flags[].quote",
+          "must_not_contain": "PUBLICIDADE"
+        },
+        {
+          "covers": "keep",
+          "path": "steps.step3_sources_and_authors.people_and_organizations_quoted.attributed[?speaker='Bin Wan'].interested_source",
+          "equals": true
+        },
+        {
+          "covers": "keep",
+          "path": "steps.step3_sources_and_authors.people_and_organizations_quoted.attributed",
+          "min_count": 6
+        }
+      ]
+    },
+    {
+      "id": "CO-03",
+      "name": "CoinDesk, bitcoin",
+      "text_file": "hackathon/wip/textos-teste-1312/coindesk.txt",
+      "published_at": "2026-12-12T13:38:00Z",
+      "article_url": "https://www.coindesk.com/pt-br/markets/2026/12/12/bitcoin-rebounds-toward-usd48-000-as-it-closes-in-on-snapping-nine-week-slide",
+      "author_handle": "Francisco Rodrigues",
+      "expect": [
+        {
+          "covers": "F04",
+          "open": true,
+          "path": "steps.step4_journalistic_block.facts[].source_in_text",
+          "must_not_contain": "segundo dia consecutivo"
+        },
+        {
+          "covers": "F11",
+          "path": "summary.by_block.news.confirmed",
+          "min": 4
+        },
+        {
+          "covers": "F12",
+          "path": "steps.step5_cross_check.claims[?metric='volume_24h']",
+          "count": 0
+        },
+        {
+          "covers": "F25",
+          "open": true,
+          "path": "steps.step5_cross_check.claims[?quote~'na casa dos'].qualifier",
+          "equals": "approximate"
+        },
+        {
+          "covers": "keep",
+          "path": "steps.step2_alterations.out_of_context.flags",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "id": "CO-04",
+      "name": "Seu Dinheiro, Ibovespa week (table with TAB)",
+      "text_file": "hackathon/wip/textos-teste-1312/seudinheiro-tab.txt",
+      "published_at": "2026-12-12T15:09:00Z",
+      "article_url": "https://www.seudinheiro.com/2026/bolsa-dolar/so-natura-natu3-e-mais-6-acoes-escaparam-das-quedas-nesta-semana-o-que-derrubou-o-ibovespa-giov/",
+      "author_handle": "Seu Dinheiro",
+      "expect": [
+        {
+          "covers": "F20",
+          "path": "steps.step4_br_market_block.claims",
+          "min_count": 18
+        },
+        {
+          "covers": "keep",
+          "path": "steps.step4_br_market_block.claims[?metric='index_points'].verdict",
+          "equals": "inaccurate"
+        },
+        {
+          "covers": "CR1",
+          "path": "steps.step2_alterations.out_of_context.flags[].quote",
+          "must_not_contain": "CONTINUA DEPOIS DA PUBLICIDADE"
+        }
+      ]
+    },
+    {
+      "id": "CO-05",
+      "name": "Seu Dinheiro, same text pasted without TAB",
+      "text_file": "hackathon/wip/textos-teste-1312/seudinheiro-tab.txt",
+      "transform": "tab_to_space",
+      "published_at": "2026-12-12T15:09:00Z",
+      "article_url": "https://www.seudinheiro.com/2026/bolsa-dolar/so-natura-natu3-e-mais-6-acoes-escaparam-das-quedas-nesta-semana-o-que-derrubou-o-ibovespa-giov/",
+      "author_handle": "Seu Dinheiro",
+      "expect": [
+        {
+          "covers": "F20",
+          "open": true,
+          "path": "steps.step4_br_market_block.claims",
+          "min_count": 18
+        }
+      ]
+    }
+  ]
+}

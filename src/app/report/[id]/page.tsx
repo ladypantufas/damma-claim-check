@@ -228,6 +228,11 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             {s2.alteration.numbers_not_found.length > 0 && <li className="pl-4">Numbers not on the page: {s2.alteration.numbers_not_found.join(", ")}</li>}
             <li><Status s={s2.out_of_context.status} /> Possibly out of context: {s2.out_of_context.detail}</li>
             {s2.out_of_context.flags.map((f) => <li key={f.quote} className="pl-4 italic">&ldquo;{f.quote}&rdquo;</li>)}
+            {(s2.page_elements_ignored?.length ?? 0) > 0 && (
+              <li className="text-ink-soft">
+                Not part of the article, so not analyzed: {s2.page_elements_ignored.length} page element(s) such as ad markers, section labels and headlines of other articles.
+              </li>
+            )}
             <li>
               <Status s={s2.unsupported_conclusions.length ? "flagged" : "none_found"} /> Conclusions stated as fact without supporting data in the text:{" "}
               {s2.unsupported_conclusions.length || "none found"}
@@ -246,6 +251,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             </li>
             {s3.conflict_of_interest.disclosures.map((d) => <li key={d.quote} className="pl-4 italic">{d.kind.replaceAll("_", " ")}: &ldquo;{d.quote}&rdquo;</li>)}
             <li><Status s={s3.byline.status} /> Byline. {s3.byline.detail}</li>
+            {s3.byline_in_text && <li className="pl-4">Byline written in the text: {s3.byline_in_text.name}</li>}
             <li>
               <Status s={s3.people_and_organizations_quoted?.status ?? "not_checked"} /> People and organizations quoted:{" "}
               {s3.people_and_organizations_quoted?.detail ?? "not checked"}
