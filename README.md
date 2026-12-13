@@ -45,6 +45,21 @@ The Banco Central SGS API needs no key. Without `DATABASE_URL` the app uses a lo
 
 Other switches: `CROSS_CHECK=off` (Gemini first instead of the two Groq models), `REPORT_BLOCKS` (blocks on by default), `GROQ_REASONING_EFFORT` (`low` by default for extraction; the statements call uses `medium` because `low` missed most quotes in our test).
 
+### Database (Neon Postgres)
+
+Reports, their claims and verdicts are stored in a database (public records only).
+
+- Without `DATABASE_URL`, a local SQLite file is used (`.data/damma.sqlite`). Good for local work and tests.
+- With `DATABASE_URL`, reports go to Postgres on [Neon](https://neon.com) (free plan). Needed on Vercel, whose disk is not kept.
+
+Steps:
+
+1. In the Neon console, open the project, click **Connect** and copy the connection string (`postgresql://...`).
+2. Save it as `DATABASE_URL`: in `.env.local` for local runs, or in the host's secret settings (Vercel: Settings, Environment Variables). It contains the database password: never commit it.
+3. Run `npm run db:check`. It creates the tables if missing, writes and reads a test row, and prints only the driver and server name.
+
+Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1` so the Neon driver's requests use it.
+
 ## How CoinGecko API is used
 
 All calls go through one client with an in-memory cache (`src/lib/coingecko/client.ts`). Endpoints used:
