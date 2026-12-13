@@ -6,7 +6,7 @@
 
 import { PublicKey } from "@solana/web3.js";
 import { isReportId } from "@/lib/report/store";
-import { buildRegisterTx, checkSignedTx, CLUSTER, connection, explorerUrl, issuerKeypair, memoText, RegisterError } from "@/lib/solana/register";
+import { buildRegisterTx, checkSignedTx, CLUSTER, confirmed, connection, explorerUrl, issuerKeypair, memoText, RegisterError } from "@/lib/solana/register";
 import { loadRegistration, saveRegistration, storedHash } from "@/lib/solana/store";
 import { rateLimit } from "@/lib/ratelimit";
 
@@ -35,10 +35,12 @@ export async function POST(request: Request) {
 
     if (typeof body?.signed_tx === "string") {
       const { tx, wallet } = checkSignedTx(body.signed_tx, sha, issuer.publicKey);
+      // lastValidBlockHeight does not survive serialization (Transaction.from leaves it undefined, and
+      // confirming with it fails at once even when the transaction lands: seen on devnet 13/12/2026).
+      // A blockhash lives at most 150 blocks, so the current height + 150 is a safe upper bound.
+      const lastValidBlockHeight = (await conn.getBlockHeight("confirmed")) + 150;
       const signature = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: false });
-      const { blockhash, lastValidBlockHeight } = { blockhash: tx.recentBlockhash!, lastValidBlockHeight: tx.lastValidBlockHeight! };
-      const conf = await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
-      if (conf.value.err) throw new RegisterError(`The transaction failed on ${CLUSTER}: ${JSON.stringify(conf.value.err)}`);
+      await confirmed(conn, signature, tx.recentBlockhash!, lastValidBlockHeight);
       const reg = { report_id: id, sha256: sha, cluster: CLUSTER, signature, issuer: issuer.publicKey.toBase58(), cosigner: wallet.toBase58(), memo: memoText(sha), registered_at: new Date().toISOString() };
       await saveRegistration(reg);
       return Response.json({ registration: withLink(reg) });

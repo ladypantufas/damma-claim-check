@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Keypair, Transaction } from "@solana/web3.js";
 import bs58 from "bs58";
-import { buildRegisterTx, checkSignedTx, issuerKeypair, memoText, rpcUrl, RegisterError } from "../src/lib/solana/register";
+import { buildRegisterTx, checkSignedTx, confirmed, issuerKeypair, memoText, rpcUrl, RegisterError } from "../src/lib/solana/register";
 
 const SHA = "a".repeat(64);
 const BLOCKHASH = Keypair.generate().publicKey.toBase58(); // any base58 32-byte value works offline
@@ -38,4 +38,14 @@ test("issuer key from env (base58 or JSON array); devnet only", () => {
   assert.throws(() => rpcUrl(), /Devnet only/);
   process.env.SOLANA_RPC_URL = old ?? "";
   assert.equal(rpcUrl(), "https://api.devnet.solana.com");
+});
+
+test("confirmed: a landed transaction is accepted even when waiting fails (devnet bug 13/12/2026)", async () => {
+  const expired = async () => { throw new Error("block height exceeded"); };
+  const status = (s: unknown) => async () => ({ context: { slot: 1 }, value: [s] });
+  const conn = (confirmTransaction: unknown, getSignatureStatuses: unknown) => ({ confirmTransaction, getSignatureStatuses }) as never;
+  await confirmed(conn(expired, status({ confirmationStatus: "finalized", err: null })), "sig", "bh", 10); // landed: ok
+  await assert.rejects(confirmed(conn(expired, status(null)), "sig", "bh", 10), /block height exceeded/); // never landed
+  await assert.rejects(confirmed(conn(expired, status({ confirmationStatus: "confirmed", err: { x: 1 } })), "sig", "bh", 10), RegisterError); // landed, failed
+  await confirmed(conn(async () => ({ value: { err: null } }), status(null)), "sig", "bh", 10); // normal path
 });

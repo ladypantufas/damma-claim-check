@@ -18,9 +18,23 @@ export function parseMemo(text: string | null | undefined): string | null {
   return text?.trim().match(MEMO)?.[1] ?? null;
 }
 
+/**
+ * The part of a report its hash covers. Article reports: the whole "report" object. Post reports
+ * (version "damma-postcheck..."): the body without its own top-level "sha256" (src/lib/post/check.ts).
+ */
+export function hashedBody(report: unknown): unknown {
+  const r = report as { version?: unknown; sha256?: unknown } | null;
+  if (r && typeof r === "object" && typeof r.version === "string" && r.version.startsWith("damma-postcheck") && "sha256" in r) {
+    const rest: Record<string, unknown> = { ...r };
+    delete rest.sha256;
+    return rest;
+  }
+  return report;
+}
+
 /** SHA-256 (hex) of the canonical JSON of a report, with Web Crypto (browser and Node 20+). */
 export async function reportHash(report: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(canonicalJson(report));
+  const bytes = new TextEncoder().encode(canonicalJson(hashedBody(report)));
   const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }

@@ -73,3 +73,10 @@ test("verifyReport reads the transaction through the given connection", async ()
   assert.equal(v.ok, true);
   assert.equal(v.chain.block_time, "2026-12-13T12:00:00.000Z");
 });
+
+test("post reports: the hash covers the body without its own sha256 field", async () => {
+  const body = { version: "damma-postcheck-1", report_id: "p1", text: "SOL up 10%" };
+  const sha = sha256Hex(canonicalJson(body));
+  assert.equal(await reportHash({ ...body, sha256: sha }), sha); // as stored and served by /api/report/{id}
+  assert.equal(await reportHash({ report_id: "a1", sha256: "x" }), sha256Hex(canonicalJson({ report_id: "a1", sha256: "x" }))); // article reports: untouched
+});

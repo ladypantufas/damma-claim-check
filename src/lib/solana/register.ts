@@ -70,4 +70,20 @@ export function checkSignedTx(b64: string, sha256: string, issuer: PublicKey): {
   return { tx, wallet };
 }
 
+/**
+ * Waits for the transaction. If waiting fails (timeout, expiry), asks the cluster for its status
+ * before giving up: a transaction that landed must be saved, or a retry would register it twice.
+ */
+export async function confirmed(conn: Pick<Connection, "confirmTransaction" | "getSignatureStatuses">, signature: string, blockhash: string, lastValidBlockHeight: number): Promise<void> {
+  let err: unknown = null;
+  try {
+    err = (await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed")).value.err;
+  } catch (e) {
+    const status = (await conn.getSignatureStatuses([signature], { searchTransactionHistory: true })).value[0];
+    if (!status || !status.confirmationStatus || status.confirmationStatus === "processed") throw e;
+    err = status.err;
+  }
+  if (err) throw new RegisterError(`The transaction failed on ${CLUSTER}: ${JSON.stringify(err)}`);
+}
+
 export const toBase58 = (k: PublicKey) => k.toBase58();
