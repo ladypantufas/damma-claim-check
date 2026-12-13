@@ -5,8 +5,9 @@
 
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { loadReport } from "@/lib/report/store";
+import { isPostReport } from "@/lib/post/store";
 import type { StoredReport } from "@/lib/report/build";
 import { divergenceText } from "@/lib/market-br/check";
 
@@ -149,6 +150,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const stored = await loadReport(id);
   if (!stored) notFound();
+  if (isPostReport(stored.report)) redirect(`/post?id=${id}`); // post reports have their own page
   const r = stored.report;
   const s = r.summary;
   const s2 = r.steps.step2_alterations;

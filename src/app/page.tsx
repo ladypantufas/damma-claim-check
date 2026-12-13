@@ -13,6 +13,11 @@ const sections = [
     href: "/check",
   },
   {
+    title: "Check a post",
+    body: "Paste a post you saw (stocks, insider trades, crypto) and see what holds up against the SEC, market data and CoinGecko.",
+    href: "/post",
+  },
+  {
     title: "Watchlist",
     body: "Search Solana tokens by name or contract address and follow them.",
   },
