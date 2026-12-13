@@ -26,6 +26,9 @@ const norm = (s: string) =>
     .replace(/[“”]/g, '"')
     .replace(/[–—]/g, "-")
     .replace(/\s+/g, " ")
+    // Inline tags (a link, bold) become spaces in pageText: "plataforma</a>." must still match "plataforma." (13/12/2026).
+    .replace(/ ([.,;:!?)])/g, "$1")
+    .replace(/([(]) /g, "$1")
     .trim()
     .toLowerCase();
 

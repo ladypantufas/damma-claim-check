@@ -26,6 +26,8 @@ export interface ReportInput {
   author_handle: string | null;
   published_at: string | null;
   article_url: string | null;
+  /** "link" when DAMMA read the text from article_url (13/12/2026). Missing = pasted. */
+  text_source?: "link";
   /** Optional: switch thematic blocks off for this analysis (see blocks.ts). */
   blocks?: BlockConfig;
 }
@@ -172,6 +174,8 @@ function assemble(
         people_and_organizations_quoted: authorship.statements,
         tokens: provenance.tokens,
         token_errors: provenance.token_errors,
+        // What the article page declares (link input, 13/12/2026). Missing without a readable link.
+        ...(provenance.page_metadata ? { article_page: provenance.page_metadata } : {}),
       },
       step4_blocks: {
         plan: step4.plan,
