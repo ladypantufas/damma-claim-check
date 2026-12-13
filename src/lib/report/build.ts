@@ -9,6 +9,7 @@ import type { Claim, NotCheckable } from "../claims/schema";
 import { checkClaim, levelContext, type CheckedClaim, type Verdict } from "../check/engine";
 import { CONCLUDES_MAX_GAP_SECONDS, MAX_GAP_SECONDS, PRICE_LEVEL_TOUCH_TOLERANCE, PRICE_LEVEL_WINDOW_SECONDS, TOLERANCES } from "../check/tolerances";
 import type { ProvenanceResult } from "../provenance";
+import type { CitedSource } from "../provenance/sources";
 import { canonicalJson, sha256Hex } from "./canonical";
 import { journalisticBlock, type JournalisticBlock } from "../journalistic/block";
 import { blocksLabel, defaultBlocks, planBlocks, reputationalBlock, synthesis, type BlockConfig, type BlockName, type BlockPlan, type ReputationalBlock } from "./blocks";
@@ -34,6 +35,39 @@ export interface StoredReport {
   sha256: string;
 }
 
+/** Above this age (publication to report), the report warns that facts may have changed. An estimate (P3, 13/12/2026). */
+export const TEXT_AGE_WARNING_DAYS = 90;
+
+export interface ReportWarning {
+  code: "text_older_than_threshold" | "cited_rule_no_longer_in_force" | "cited_rules_validity_not_checked";
+  detail: string;
+  ref?: string;
+  source_url?: string;
+  checked_at?: string;
+}
+
+/** Warnings shown at the top of the report: things that changed between the text and today. */
+export function reportWarnings(publishedAt: string | null, createdAt: string, sources: CitedSource[]): ReportWarning[] {
+  const out: ReportWarning[] = [];
+  const days = publishedAt ? Math.floor((Date.parse(createdAt) - Date.parse(publishedAt)) / 86_400_000) : NaN;
+  if (days > TEXT_AGE_WARNING_DAYS) {
+    out.push({
+      code: "text_older_than_threshold",
+      detail: `The text was published ${days} days before this report (more than ${TEXT_AGE_WARNING_DAYS}, an estimate). Prices, rules and facts may have changed since; each check uses the publication time.`,
+    });
+  }
+  for (const s of sources) {
+    if (s.validity?.status === "no_longer_in_force") {
+      out.push({ code: "cited_rule_no_longer_in_force", ref: s.ref, detail: s.validity.detail, source_url: s.validity.source_url, checked_at: s.validity.checked_at });
+    }
+  }
+  const unchecked = sources.filter((s) => s.validity?.status === "not_checked").length;
+  if (unchecked) {
+    out.push({ code: "cited_rules_validity_not_checked", detail: `${unchecked} law(s) or regulation(s) cited in the text; whether they are still in force was not checked in this version.` });
+  }
+  return out;
+}
+
 const pct = (x: number) => `${Number((x * 100).toPrecision(3))}%`;
 
 function methodText(): string {
@@ -55,6 +89,7 @@ const LIMITATIONS = [
   "Statements attributed to people are recorded as said; whether they are true, and whether the names and roles are correct, is not checked.",
   "AI-generated or AI-altered content is not detected in this version.",
   "Earlier versions of the text and copies (plagiarism) are not searched in this version.",
+  "Whether a cited law or regulation is still in force is known only for a short list checked by hand in official sources; the others are marked as not checked.",
   `Tolerances, the ${PRICE_LEVEL_WINDOW_SECONDS / 3600}-hour window and the ${pct(PRICE_LEVEL_TOUCH_TOLERANCE)} touch tolerance are estimates, to be calibrated with a real test base.`,
   "Reported trading volume can include wash trading (Cong et al., 2023, Crypto Wash Trading, Management Science).",
   "Only Solana tokens identified by contract address and claims in US dollars are checked.",
@@ -82,6 +117,7 @@ function assemble(
     report_id: id,
     created_at: createdAt,
     input,
+    warnings: reportWarnings(input.published_at, createdAt, provenance.authorship.sources),
     // Totals over every block that checks numbers against data (News and Brazilian market), approved 12/12/2026.
     summary: {
       claims_checked: checked.length + br.length,
