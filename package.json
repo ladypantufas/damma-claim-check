@@ -8,11 +8,15 @@
     "start": "next start",
     "lint": "eslint",
     "test": "tsx --test tests/*.test.ts",
-    "db:check": "tsx scripts/db-check.ts"
+    "db:check": "tsx scripts/db-check.ts",
+    "issuer:new": "tsx scripts/issuer-new.ts",
+    "verify": "tsx scripts/verify.ts"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "@neondatabase/serverless": "^1.2.2",
+    "@solana/web3.js": "^1.99.0",
+    "bs58": "^6.0.0",
     "linkedom": "^0.18.15",
     "next": "16.5.1",
     "react": "19.3.1",
