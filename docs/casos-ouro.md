@@ -65,3 +65,4 @@ O cache guarda o resultado **depois** das nossas regras. Se você mudar uma regr
 | Depois da P1 (separar a matéria do resto da página, PR #5) | 19 de 26 | 0 |
 | Depois da P2 (palavras ambíguas, fonte interessada, PR #6) | 23 de 26 | 0 |
 | Depois da P3 (lei vencida e texto antigo, PR #7) | 27 de 28 (2 verificações novas) | 0 |
+| Depois da P4 (números sem checar e tabela sem TAB, PR #8) | 32 de 32 (4 verificações novas) | 0 |

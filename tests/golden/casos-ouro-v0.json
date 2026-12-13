@@ -1,5 +1,5 @@
 {
-  "version": "0.4",
+  "version": "0.5",
   "updated": "2026-12-13",
   "how_to_read": "Each expectation points to a field of the report (path syntax in src/lib/golden/expect.ts) and says what must or must not be there. 'open' = known failure from the failure log (registro-falhas.md) that is not fixed yet: it is expected to fail and does not count as a regression. Real texts are NOT in this repository (copyright): text_file is relative to the folder given to scripts/golden.ts.",
   "cases": [
@@ -70,6 +70,11 @@
           "covers": "F05",
           "path": "warnings[].code",
           "must_contain": "cited_rule_no_longer_in_force"
+        },
+        {
+          "covers": "F19",
+          "path": "steps.step4_journalistic_block.facts[?market_number_not_checked='true']",
+          "must_exist": false
         }
       ]
     },
@@ -153,6 +158,11 @@
           "covers": "keep",
           "path": "warnings",
           "count": 0
+        },
+        {
+          "covers": "F19",
+          "path": "steps.step4_journalistic_block.facts[?market_number_not_checked='true']",
+          "must_exist": true
         }
       ]
     },
@@ -178,6 +188,11 @@
           "covers": "CR1",
           "path": "steps.step2_alterations.out_of_context.flags[].quote",
           "must_not_contain": "CONTINUA DEPOIS DA PUBLICIDADE"
+        },
+        {
+          "covers": "F21",
+          "path": "steps.step4_br_market_block.claims[].verdict",
+          "must_not_contain": "inconclusive"
         }
       ]
     },
@@ -192,9 +207,13 @@
       "expect": [
         {
           "covers": "F20",
-          "open": true,
           "path": "steps.step4_br_market_block.claims",
           "min_count": 18
+        },
+        {
+          "covers": "F20",
+          "path": "steps.step4_br_market_block.claims[?metric='index_points'].verdict",
+          "equals": "inaccurate"
         }
       ]
     }
