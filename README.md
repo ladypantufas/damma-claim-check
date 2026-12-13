@@ -49,7 +49,7 @@ Data provided by [CoinGecko](https://www.coingecko.com).
 
 ## Golden cases (casos-ouro)
 
-Fixed expectations on real and synthetic texts, checked after every change (`tests/golden/casos-ouro-v0.json`, runner `scripts/golden.ts`). Real texts are not in this repository (copyright).
+Guide in Portuguese: [docs/casos-ouro.md](docs/casos-ouro.md). Fixed expectations on real and synthetic texts, checked after every change (`tests/golden/casos-ouro-v0.json`, runner `scripts/golden.ts`). Real texts are not in this repository (copyright).
 
 ```bash
 # replay: model answers only from the cache, no tokens spent (run after every change)
