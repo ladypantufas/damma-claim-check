@@ -8,6 +8,7 @@ import { PublicKey } from "@solana/web3.js";
 import { isReportId } from "@/lib/report/store";
 import { buildRegisterTx, checkSignedTx, CLUSTER, connection, explorerUrl, issuerKeypair, memoText, RegisterError } from "@/lib/solana/register";
 import { loadRegistration, saveRegistration, storedHash } from "@/lib/solana/store";
+import { rateLimit } from "@/lib/ratelimit";
 
 const withLink = <T extends { signature: string }>(r: T) => ({ ...r, explorer: explorerUrl(r.signature) });
 
@@ -19,6 +20,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const limited = await rateLimit(request, "register"); // each registration spends the issuer's SOL
+  if (limited) return limited;
   const body = (await request.json().catch(() => null)) as { report_id?: unknown; wallet?: unknown; signed_tx?: unknown } | null;
   const id = typeof body?.report_id === "string" ? body.report_id : "";
   if (!isReportId(id)) return Response.json({ error: "Invalid report id." }, { status: 400 });

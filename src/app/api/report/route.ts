@@ -9,11 +9,14 @@ import { runProvenance } from "@/lib/provenance";
 import { buildReport } from "@/lib/report/build";
 import { BLOCK_NAMES } from "@/lib/report/blocks";
 import { findReportByInput, inputHash, saveReport } from "@/lib/report/store";
+import { rateLimit } from "@/lib/ratelimit";
 
 const MAX_CHARS = 15000; // long articles (real case 12/12/2026: 8,591 characters)
 const str = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : null);
 
 export async function POST(request: Request) {
+  const limited = await rateLimit(request, "ai");
+  if (limited) return limited;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const text = str(body?.text);
   if (!text) return Response.json({ error: "Paste a text to check." }, { status: 400 });
