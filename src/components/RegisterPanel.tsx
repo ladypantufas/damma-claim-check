@@ -67,7 +67,10 @@ export default function RegisterPanel({ reportId, sha256 }: { reportId: string; 
           </p>
           <p className="font-mono text-xs break-all">Memo: {reg.memo}</p>
           <a href={reg.explorer} className="w-fit underline" target="_blank" rel="noreferrer">See the transaction on Solana Explorer (devnet)</a>
-          <p className="text-xs text-ink-soft">Anyone can check it: the SHA-256 of the canonical JSON of this report must equal the hash in the memo.</p>
+          <p className="text-xs text-ink-soft">
+            Anyone can check it: the SHA-256 of the canonical JSON of this report must equal the hash in the memo.{" "}
+            <a href={`/verify?id=${reportId}`} className="underline">Verify it yourself</a>
+          </p>
         </>
       ) : (
         <>
