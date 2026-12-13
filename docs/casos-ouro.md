@@ -33,6 +33,8 @@ npx tsx scripts/golden.ts <pasta com os textos> --case CO-01
 
 No container da Claude, coloque `NODE_USE_ENV_PROXY=1` na frente do comando.
 
+Atenção: o modo live só chama a IA para textos que ainda não estão no cache. Para medir a IA de novo nos mesmos textos, use uma pasta de cache nova (vazia).
+
 ## Como ler o resultado
 
 | Marca | Significado |
@@ -62,3 +64,4 @@ O cache guarda o resultado **depois** das nossas regras. Se você mudar uma regr
 | Antes das correções | 12 de 26 | n/a |
 | Depois da P1 (separar a matéria do resto da página, PR #5) | 19 de 26 | 0 |
 | Depois da P2 (palavras ambíguas, fonte interessada, PR #6) | 23 de 26 | 0 |
+| Depois da P3 (lei vencida e texto antigo, PR #7) | 27 de 28 (2 verificações novas) | 0 |

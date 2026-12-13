@@ -1,5 +1,5 @@
 {
-  "version": "0.3",
+  "version": "0.4",
   "updated": "2026-12-13",
   "how_to_read": "Each expectation points to a field of the report (path syntax in src/lib/golden/expect.ts) and says what must or must not be there. 'open' = known failure from the failure log (registro-falhas.md) that is not fixed yet: it is expected to fail and does not count as a regression. Real texts are NOT in this repository (copyright): text_file is relative to the folder given to scripts/golden.ts.",
   "cases": [
@@ -43,13 +43,11 @@
         },
         {
           "covers": "F05",
-          "open": true,
-          "path": "steps.step3_sources_and_authors.sources[?ref~'1\\.303'].validity",
-          "must_exist": true
+          "path": "steps.step3_sources_and_authors.sources[?ref~'1\\.303'].validity.status",
+          "equals": "no_longer_in_force"
         },
         {
           "covers": "F06",
-          "open": true,
           "path": "warnings[].code",
           "must_contain": "text_older_than_threshold"
         },
@@ -67,6 +65,11 @@
           "covers": "keep",
           "path": "steps.step4_journalistic_block.facts",
           "min_count": 3
+        },
+        {
+          "covers": "F05",
+          "path": "warnings[].code",
+          "must_contain": "cited_rule_no_longer_in_force"
         }
       ]
     },
@@ -144,6 +147,11 @@
         {
           "covers": "keep",
           "path": "steps.step2_alterations.out_of_context.flags",
+          "count": 0
+        },
+        {
+          "covers": "keep",
+          "path": "warnings",
           "count": 0
         }
       ]

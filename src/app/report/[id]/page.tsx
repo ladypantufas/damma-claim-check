@@ -45,6 +45,11 @@ function keepInMind(r: Report): string[] {
   const s2 = r.steps.step2_alterations;
   const s3 = r.steps.step3_sources_and_authors;
   const out: string[] = [];
+  // Warnings about time (old text, rule no longer in force) come first (P3, 13/12/2026).
+  for (const w of r.warnings ?? []) {
+    if (w.code === "cited_rule_no_longer_in_force") out.push(`${w.ref} is no longer in force. ${w.detail} Checked on ${w.checked_at}.`);
+    else out.push(w.detail);
+  }
   const bad = s.overstated + s.inaccurate;
   if (bad) out.push(`${bad} number${bad === 1 ? " does" : "s do"} not match market data at the time of publication.`);
   const cited = s.differs_from_cited_source ?? 0;
@@ -264,7 +269,17 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
               </li>
             ))}
             <li>Links in the text: {s3.sources.length === 0 ? "none" : ""}</li>
-            {s3.sources.map((x) => <li key={x.ref} className="pl-4"><Status s={x.type} /> {x.ref} ({x.criterion})</li>)}
+            {s3.sources.map((x) => (
+              <li key={x.ref} className="pl-4">
+                <Status s={x.type} /> {x.ref} ({x.criterion})
+                {x.validity && (
+                  <span className={x.validity.status === "no_longer_in_force" ? " text-warn" : " text-ink-soft"}>
+                    {" "}In force: {x.validity.status === "in_force" ? "yes" : x.validity.status === "no_longer_in_force" ? "no" : "not checked"}.
+                    {x.validity.source_url && <> Source: <a className="underline" href={x.validity.source_url}>official record</a>, checked {x.validity.checked_at}.</>}
+                  </span>
+                )}
+              </li>
+            ))}
           </ul>
         </Section>
 
