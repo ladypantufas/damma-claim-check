@@ -14,6 +14,10 @@ export type InconclusiveReason =
   | "ambiguous_token"
   | "missing_time"
   | "missing_period"
+  /** The text places the number on a named day outside the window checked (real case: CoinDesk, 12/12/2026). */
+  | "named_day_outside_window"
+  /** "last week", "this month": a calendar period, while the checker counts back from publication. */
+  | "calendar_period"
   | "metric_unavailable"
   | "no_data_for_period"
   | "low_granularity";
@@ -165,7 +169,13 @@ export function classify(
 // ---------- Price levels (real case 12/12/2026) ----------
 
 /** A past move that happened ("pulled back to $X", "reached $X", "recuou até"). */
-const PRICE_EVENT = /pull(?:ed|ing|s)? back|retrac|dipp?(?:ed|ing|s)? to|fell to|dropped to|slid to|reach(?:ed|es|ing)?|\bhit\b|touch(?:ed|es|ing)?|peak(?:ed)? at|topp?ed at|recuou|ca[ií]u (?:at[eé]|para)|chegou a|atingiu|tocou|bateu/;
+const PRICE_EVENT = /pull(?:ed|ing|s)? back|retrac|dipp?(?:ed|ing|s)? to|fell to|dropped to|slid to|reach(?:ed|es|ing)?|\bhit\b|touch(?:ed|es|ing)?|peak(?:ed)? at|topp?ed at|surpass(?:ed|ing)?|broke above|recuou|ca[ií]u (?:at[eé]|para)|chegou a|ating(?:iu|ir)|m[ií]nima de|m[aá]xima de|\blow of|\bhigh of|tocou|bateu|super(?:ou|ar)|ultrapass(?:ou|ar)/;
+/**
+ * A price that is a condition or a threshold, not a price that happened ("the US$ 46,492
+ * needed to close the week up", "a close below US$ 46,492 would mark"). Checked before
+ * PRICE_EVENT. Real case: CoinDesk, 12/12/2026.
+ */
+const PRICE_THRESHOLD = /necess[aá]ri|patamar|marcaria|\bprecis[ao]\b|se fechar|fechamento\b[^.]{0,40}\b(?:abaixo|acima)|n[aã]o voltar|close (?:below|above)|closing (?:below|above)|needed|threshold|would mark/;
 /** Chart analysis: support, resistance, target, zone. An interpretation, never checked. */
 const PRICE_ANALYSIS = /support|resistance|target|level|zone|towards|breakout|suporte|resist[eê]ncia|alvo|n[ií]vel|zona|rumo a/;
 
@@ -177,7 +187,9 @@ const PRICE_ANALYSIS = /support|resistance|target|level|zone|towards|breakout|su
 export function clauseAround(quote: string, value?: number): string {
   if (value === undefined || !Number.isFinite(value)) return quote;
   const [int, frac] = String(value).split(".");
-  const m = new RegExp(`${int === "0" ? "0?" : int}${frac ? `[.,]${frac}` : ""}(?!\\d)`).exec(quote);
+  // Thousands may be written "47.700", "47,700" or "47 700" (real case: CoinDesk PT, 13/12/2026).
+  const intRe = int === "0" ? "0?" : int.replace(/\B(?=(\d{3})+(?!\d))/g, "[.,\\s\u00a0]?");
+  const m = new RegExp(`(?<!\\d)${intRe}${frac ? `[.,]${frac}` : ""}(?!\\d)`).exec(quote);
   if (!m) return quote; // number written another way ("1.2B"): use the whole quote
   const before = quote.slice(0, m.index);
   const after = quote.slice(m.index + m[0].length);
@@ -191,6 +203,7 @@ export function clauseAround(quote: string, value?: number): string {
 /** How a price claim uses the number: a past move, a chart level, or the price at publication (null). */
 export function priceRole(quote: string, value?: number): "event" | "level_analysis" | null {
   const q = clauseAround(quote, value).toLowerCase();
+  if (PRICE_THRESHOLD.test(q)) return "level_analysis";
   if (PRICE_EVENT.test(q)) return "event";
   if (PRICE_ANALYSIS.test(q)) return "level_analysis";
   return null;

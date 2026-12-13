@@ -76,6 +76,7 @@ function assemble(
   const br = step4.brMarket ?? [];
   const brCount = (v: BrCheckedClaim["verdict"]) => br.filter((c) => c.verdict === v).length;
   const { integrity, authorship } = provenance;
+  const seg = provenance.segmentation;
   return {
     report_version: REPORT_VERSION,
     report_id: id,
@@ -114,8 +115,11 @@ function assemble(
           found_by_one_model: checked.filter((c) => c.found_by_models.length === 1).length,
         },
         discarded_by_validation: extraction.rejected.length,
+        claims_outside_article: reviewed.length - checkedInput(reviewed, provenance).length,
       },
       step2_alterations: {
+        // Step 1a: page lines that are not part of the article (ads, related headlines, section labels). Not warnings.
+        page_elements_ignored: seg?.page_elements ?? [],
         alteration: integrity.alteration,
         out_of_context: integrity.out_of_context,
         unsupported_conclusions: (extraction.context_flags ?? []).filter((f) => f.reason === "unsupported_conclusion"),
@@ -127,6 +131,8 @@ function assemble(
         sources: authorship.sources,
         conflict_of_interest: authorship.conflict_of_interest,
         byline: authorship.byline,
+        byline_in_text: seg?.byline ?? null,
+        datelines_in_text: seg?.datelines ?? [],
         people_and_organizations_quoted: authorship.statements,
         tokens: provenance.tokens,
         token_errors: provenance.token_errors,
@@ -168,6 +174,14 @@ function assemble(
   };
 }
 
+const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Is this quote part of the article body (step 1a)? Results made before step 1a have no segmentation: everything counts. */
+export function inArticle(quote: string, provenance: ProvenanceResult): boolean {
+  const article = provenance.segmentation?.article_text;
+  return article === undefined || squash(article).includes(squash(quote));
+}
+const checkedInput = (claims: Claim[], provenance: ProvenanceResult) => claims.filter((c) => inArticle(c.quote, provenance));
+
 interface Deps {
   check?: typeof checkClaim;
   level?: typeof levelContext;
@@ -186,11 +200,18 @@ export async function buildReport(
   deps: Deps = {},
 ): Promise<StoredReport> {
   const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims } = deps;
-  const brClaims = findBrClaims(input.text);
+  // Only the article body is checked (step 1a): ads and headlines of other articles are not the author's claims.
+  const brClaims = findBrClaims(provenance.segmentation?.article_text ?? input.text);
+  const articleClaims = checkedInput(reviewed, provenance);
+  extraction = {
+    ...extraction,
+    not_checkable: (extraction.not_checkable ?? []).filter((n) => inArticle(n.quote, provenance)),
+    context_flags: (extraction.context_flags ?? []).filter((f) => inArticle(f.quote, provenance)),
+  };
   const reportId = id();
   const outlet = outletOf(input.article_url);
   const plan = planBlocks(input.blocks ?? defaultBlocks(), {
-    marketClaims: reviewed.length,
+    marketClaims: articleClaims.length,
     tokens: provenance.tokens.length,
     outlet,
     author: input.author_handle,
@@ -198,7 +219,7 @@ export async function buildReport(
   });
   const started_at = now().toISOString();
   const checked = [];
-  for (const c of plan.news.run ? reviewed : []) {
+  for (const c of plan.news.run ? articleClaims : []) {
     const r = reviewChanges(c, extraction.claims);
     checked.push({ ...(await check(c, input.published_at)), edited_in_review: r.edited, address_added_in_review: r.address_added, found_by_models: r.found_by });
   }
@@ -228,7 +249,7 @@ export async function buildReport(
   }
   // Journalistic block: general facts that are not already market claims of the News block.
   const st = provenance.authorship.statements;
-  const marketQuotes = [...(plan.news.run ? reviewed.map((c) => c.quote) : []), ...(plan.br_market.run ? brClaims.map((c) => c.quote) : [])];
+  const marketQuotes = [...(plan.news.run ? articleClaims.map((c) => c.quote) : []), ...(plan.br_market.run ? brClaims.map((c) => c.quote) : [])];
   const facts = (st?.facts ?? []).filter((f) => !marketQuotes.some((q) => f.quote.includes(q) || q.includes(f.quote)));
   const journalistic = plan.journalistic.run ? journalisticBlock(facts, st?.attributed ?? [], provenance.authorship.sources) : null;
   // Reputational block: snapshot of the counters now; a database failure never blocks the report.
