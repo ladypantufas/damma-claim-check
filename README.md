@@ -46,3 +46,16 @@ _To be completed._
 ---
 
 Data provided by [CoinGecko](https://www.coingecko.com).
+
+## Golden cases (casos-ouro)
+
+Fixed expectations on real and synthetic texts, checked after every change (`tests/golden/casos-ouro-v0.json`, runner `scripts/golden.ts`). Real texts are not in this repository (copyright).
+
+```bash
+# replay: model answers only from the cache, no tokens spent (run after every change)
+NODE_USE_ENV_PROXY=1 EXTRACTION_CACHE_DIR=<cache folder> npx tsx scripts/golden.ts <folder with the texts>
+# live: calls the models and refreshes the cache (once a day and before the demo)
+NODE_USE_ENV_PROXY=1 EXTRACTION_CACHE_DIR=<cache folder> npx tsx scripts/golden.ts <folder with the texts> --live --out result.json
+```
+
+`ok` = passes; `open` = known failure not fixed yet; `FIXED` = a known failure now passes; `FAIL` = regression (exit code 1).
