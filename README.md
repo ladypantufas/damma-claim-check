@@ -1,35 +1,108 @@
 # DAMMA Claim Check
 
-A verified news layer for Solana tokens. DAMMA Claim Check extracts the numeric market claims in a post or article (price, % change, market cap, volume, liquidity), checks each one against CoinGecko data at the time of publication, and issues a public report whose SHA-256 hash is anchored on Solana.
+A verified news layer for Solana tokens. DAMMA Claim Check extracts the numeric market claims in a post or article (price, % change, market cap, volume, liquidity), checks each one against CoinGecko data at the time of publication, and issues a public report with a SHA-256 hash. Anchoring that hash on Solana is planned but **not wired yet** (see [How Solana is used](#how-solana-is-used)).
 
 Built for the **Long Tail: CoinGecko API Hackathon on Solana** (Superteam Earn), track **Analytics, Data & Media**. Built during the hackathon, starting 1 December 2026.
 
 > Not investment advice. This report verifies factual claims against market data only.
 
+## How a report is built
+
+The report follows the DAMMA method, in this order:
+
+1. **Extraction**: two language models on Groq (`openai/gpt-oss-120b` and `qwen/qwen3.8-27b`) read the text in parallel. A claim found by both is marked "found by both"; a claim found by one goes to human review. Gemini is the reserve model. Every claim must quote the text: anything not in the text is dropped.
+2. **Alterations**: pasted text vs. the page at the link, sentences that may come from another context (ads, "read also"), and conclusions stated as fact without data in the text.
+3. **Sources and authors**: author vs. the token's official account on CoinGecko, sources cited, conflict-of-interest phrases, statements attributed to people (with "interested source" when the speaker works for the company), opinions listed as not checkable.
+4. **Thematic blocks**, which run together: News (crypto market numbers), Brazilian market (B3 stocks, Ibovespa, Selic), Journalistic (up to 5 factual statements and the source the text gives) and Reputational (a plain count of earlier reports from the same outlet or author, not a rating).
+5. **Cross-check** with market data: CoinGecko for crypto, brapi.dev and Banco Central do Brasil for the Brazilian block.
+6. **Report**: public page at `/report/{id}` with verdicts, method, limitations and the SHA-256 hash of the canonical JSON (RFC 8785 style).
+
+Verdicts: `confirmed`, `overstated`, `inaccurate`, `differs_from_coingecko` (volume), `differs_from_cited_source` (the text names its own data source), `inconclusive` (with the reason) and `not_checkable` (opinion, prediction, derivatives, price-level analysis).
+
 ## Setup
 
-_To be completed._
+Requirements: Node.js 22 or newer (uses the built-in SQLite module) and npm.
+
+```bash
+git clone https://github.com/ladypantufas/damma-claim-check
+cd damma-claim-check
+npm install
+cp .env.example .env.local   # then fill in your own keys
+npm run dev                  # open http://localhost:3000/check
+npm test                     # unit tests, no network needed
+```
+
+Keys (server-side only, never commit them):
+
+| Variable | Needed for | Where to get it |
+|---|---|---|
+| `GROQ_API_KEY` | Claim extraction, context and statements | console.groq.com (free plan works) |
+| `COINGECKO_API_KEY` | Crypto market data (Pro API) | CoinGecko (hackathon Analyst plan) |
+| `BRAPI_API_KEY` | Brazilian stocks and Ibovespa | brapi.dev (free plan) |
+| `GEMINI_API_KEY` | Optional reserve model | Google AI Studio |
+
+The Banco Central SGS API needs no key. Without `DATABASE_URL` the app uses a local SQLite file in `.data/`; set it to a Neon Postgres connection string for hosting. Behind an HTTPS proxy, start Node with `NODE_USE_ENV_PROXY=1`.
+
+Other switches: `CROSS_CHECK=off` (Gemini first instead of the two Groq models), `REPORT_BLOCKS` (blocks on by default), `GROQ_REASONING_EFFORT` (`low` by default for extraction; the statements call uses `medium` because `low` missed most quotes in our test).
 
 ## How CoinGecko API is used
 
-_To be completed._
+All calls go through one client with an in-memory cache (`src/lib/coingecko/client.ts`). Endpoints used:
+
+| Endpoint | Used for |
+|---|---|
+| `/coins/solana/contract/{address}` | Resolve a Solana token by contract address (name, symbol, CoinGecko id, official X/Twitter handle and homepage) |
+| `/onchain/networks/solana/tokens/{address}/info` | Token info for tokens not listed on the main CoinGecko catalog |
+| `/onchain/networks/solana/tokens/{address}/pools` | Main liquidity pool of the token |
+| `/coins/{id}/market_chart/range` | Price, market cap and volume at the time of publication |
+| `/coins/{id}/ohlc/range` | Hourly price range, so a price claim is compared with the high and low of the hour before publication |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Hourly candles for on-chain (DEX) tokens and pool liquidity |
+
+Tolerances are in one file (`src/lib/check/tolerances.ts`): price 2%, % change 3 points, market cap 5%, volume and liquidity 15%. Volume and liquidity are always "indicates", never "concludes", because volume differs between sources. Data more than 2 hours away from the claim time gives `inconclusive`.
 
 ## How Solana is used
 
-_To be completed._
+What works today:
+
+- Only **Solana tokens** are checked, identified by **contract address** (SPL mint), through CoinGecko's Solana endpoints above.
+- Every report has a **SHA-256 hash** of its canonical JSON, shown on the report page, so anyone can recompute it.
+
+Not wired yet:
+
+- **Writing the hash on Solana** (SPL Memo on devnet, signed by a DAMMA issuer key on the server) is designed but **not implemented** in this repository. No transaction is sent today.
+- **NFT of the report** and the minimal DAMMA wallet are planned, not built.
 
 ## Screenshots
 
-_To be completed (2 to 4 screenshots or GIFs)._
+Still to add:
+
+- [ ] `/check` page with a pasted text
+- [ ] Public report page (`/report/{id}`) for a crypto article
+- [ ] Brazilian market block in a report (B3 and Ibovespa)
+- [ ] Hash section of the report
 
 ## Test results
 
-_To be completed._
+Unit tests: `npm test`, **108 of 108 passing** (13/12/2026). They use synthetic inputs written by the team and never call the network.
+
+Real runs (12 and 13/12/2026, results kept outside this repository because the article texts are copyrighted):
+
+- **Extraction, 10 synthetic cases**: 10/10 with the two Groq models, with reasoning effort `low` and `medium`.
+- **Crypto article (BSC News, WIF/BONK)**: 8 claims, 7 confirmed, 1 volume that differs from CoinGecko.
+- **Brazilian article (Seu Dinheiro, Ibovespa week of 7 to 11/12/2026)**: 20 numbers; 9 confirmed (Ibovespa -3%, 7 stocks, Selic 13.75%), 1 inaccurate (Ibovespa close written as 164,174.38 points; brapi gives 165,174.38), 2 differ from the cited source (Investing), 8 inconclusive (limit of 10 assets per report on the free data plan).
+- **Non-market articles (BBC, DPC)**: only the journalistic and reputational blocks run; statements, interested sources and out-of-context sentences found.
 
 ## Limitations
 
-_To be completed._
+- **Solana anchoring is not live**: reports have a hash, but it is not written on chain yet.
+- **News pages may not be readable** from the server; then integrity and byline checks show `not_checked`.
+- **Free quotas**: Groq `gpt-oss-120b` has 200,000 tokens per day (about 20 to 30 reports); brapi free has 1,000 requests per month and 10 assets per report.
+- **Only USD claims** for crypto and only Solana tokens with a contract address.
+- **"Week"** in the Brazilian block is read as the publication week; other definitions can differ slightly.
+- **AI-generated content** is not detected yet (`not_checked`), and plagiarism or earlier versions of the text are not checked.
+- **Journalistic facts** are listed with the source the text gives; they are not checked against other sources in this version.
+- **Language models can miss claims**; that is why claims found by only one model go to human review.
 
 ---
 
-Data provided by [CoinGecko](https://www.coingecko.com).
+Data provided by [CoinGecko](https://www.coingecko.com). Brazilian market data from [brapi.dev](https://brapi.dev) and Banco Central do Brasil (SGS, ODbL).
