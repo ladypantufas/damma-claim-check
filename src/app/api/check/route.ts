@@ -4,10 +4,13 @@
 import { CoinGeckoError } from "@/lib/coingecko/client";
 import { checkClaim } from "@/lib/check/engine";
 import { revalidateReviewed, MAX_REVIEWED_CLAIMS as MAX_CLAIMS } from "@/lib/claims/review";
+import { rateLimit } from "@/lib/ratelimit";
 
 const STATUS = { not_found: 404, rate_limited: 429, auth: 502, network: 502, bad_response: 502 } as const;
 
 export async function POST(request: Request) {
+  const limited = await rateLimit(request, "market");
+  if (limited) return limited;
   const body = (await request.json().catch(() => null)) as
     | { claims?: unknown; published_at?: unknown; text?: unknown }
     | null;
