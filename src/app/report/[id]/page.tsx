@@ -206,6 +206,9 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
               <div key={n.quote} className="rounded-xl border border-line bg-card p-4 text-sm">
                 <span className="rounded-full bg-line px-3 py-0.5 text-xs font-medium text-ink-soft">? {NOT_CHECKABLE[n.reason] ?? n.reason}</span>
                 <p className="mt-2 italic">&ldquo;{n.quote}&rdquo;</p>
+                {n.level_context && typeof n.level_context === "object" && "text" in n.level_context ? (
+                  <p className="mt-1 text-ink-soft">{String((n.level_context as { text: string }).text)}</p>
+                ) : null}
               </div>
             ))}
           </section>
