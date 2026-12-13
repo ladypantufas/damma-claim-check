@@ -214,7 +214,31 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
         <details className="rounded-2xl border border-line bg-card p-5">
           <summary className="cursor-pointer font-medium">Text checked</summary>
           <p className="mt-3 whitespace-pre-wrap text-sm">{r.input.text}</p>
-          {r.input.article_url && <p className="mt-2 text-sm">Link: {r.input.article_url}</p>}
+          {r.input.article_url && (
+            <p className="mt-2 text-sm">
+              Link: {r.input.article_url}
+              {r.input.text_source === "link" ? " (text read from this page by DAMMA)" : " (text pasted by the person)"}
+            </p>
+          )}
+          {s3.article_page && (
+            <div className="mt-3 flex flex-col gap-1 text-sm">
+              <p className="font-medium">What the page declares</p>
+              {s3.article_page.title && <p>Title: {s3.article_page.title}</p>}
+              <p>Author(s): {s3.article_page.authors.join(", ") || "not declared"}</p>
+              <p>Published: {s3.article_page.published_at ? new Date(s3.article_page.published_at).toUTCString() : "not declared"}</p>
+              <p>{s3.article_page.external_links} link(s) to other sites in the body (listed under sources).</p>
+              {s3.article_page.images.length > 0 && (
+                <p className="text-ink-soft">
+                  {s3.article_page.images.length} image(s) on the page, listed but not analyzed (no validated detector of edited or AI images is used):{" "}
+                  {s3.article_page.images.map((im, i) => (
+                    <a key={im.src} href={im.src} className="underline" target="_blank" rel="noreferrer">
+                      {i + 1}{" "}
+                    </a>
+                  ))}
+                </p>
+              )}
+            </div>
+          )}
         </details>
 
         <details className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5">
