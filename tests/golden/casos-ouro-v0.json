@@ -1,5 +1,5 @@
 {
-  "version": "0.2",
+  "version": "0.5",
   "updated": "2026-12-13",
   "how_to_read": "Each expectation points to a field of the report (path syntax in src/lib/golden/expect.ts) and says what must or must not be there. 'open' = known failure from the failure log (registro-falhas.md) that is not fixed yet: it is expected to fail and does not count as a regression. Real texts are NOT in this repository (copyright): text_file is relative to the folder given to scripts/golden.ts.",
   "cases": [
@@ -43,13 +43,11 @@
         },
         {
           "covers": "F05",
-          "open": true,
-          "path": "steps.step3_sources_and_authors.sources[?ref~'1\\.303'].validity",
-          "must_exist": true
+          "path": "steps.step3_sources_and_authors.sources[?ref~'1\\.303'].validity.status",
+          "equals": "no_longer_in_force"
         },
         {
           "covers": "F06",
-          "open": true,
           "path": "warnings[].code",
           "must_contain": "text_older_than_threshold"
         },
@@ -67,6 +65,16 @@
           "covers": "keep",
           "path": "steps.step4_journalistic_block.facts",
           "min_count": 3
+        },
+        {
+          "covers": "F05",
+          "path": "warnings[].code",
+          "must_contain": "cited_rule_no_longer_in_force"
+        },
+        {
+          "covers": "F19",
+          "path": "steps.step4_journalistic_block.facts[?market_number_not_checked='true']",
+          "must_exist": false
         }
       ]
     },
@@ -80,7 +88,6 @@
       "expect": [
         {
           "covers": "F18",
-          "open": true,
           "rule": "same_speaker_same_interested_flag",
           "speakers": [
             "Kellie Tang",
@@ -89,7 +96,6 @@
         },
         {
           "covers": "F18",
-          "open": true,
           "path": "steps.step3_sources_and_authors.people_and_organizations_quoted.attributed[?speaker='Kellie Tang'].interested_source",
           "equals": true
         },
@@ -125,7 +131,6 @@
       "expect": [
         {
           "covers": "F04",
-          "open": true,
           "path": "steps.step4_journalistic_block.facts[].source_in_text",
           "must_not_contain": "segundo dia consecutivo"
         },
@@ -141,7 +146,6 @@
         },
         {
           "covers": "F25",
-          "open": true,
           "path": "steps.step5_cross_check.claims[?quote~'na casa dos'].qualifier",
           "equals": "approximate"
         },
@@ -149,6 +153,16 @@
           "covers": "keep",
           "path": "steps.step2_alterations.out_of_context.flags",
           "count": 0
+        },
+        {
+          "covers": "keep",
+          "path": "warnings",
+          "count": 0
+        },
+        {
+          "covers": "F19",
+          "path": "steps.step4_journalistic_block.facts[?market_number_not_checked='true']",
+          "must_exist": true
         }
       ]
     },
@@ -174,6 +188,11 @@
           "covers": "CR1",
           "path": "steps.step2_alterations.out_of_context.flags[].quote",
           "must_not_contain": "CONTINUA DEPOIS DA PUBLICIDADE"
+        },
+        {
+          "covers": "F21",
+          "path": "steps.step4_br_market_block.claims[].verdict",
+          "must_not_contain": "inconclusive"
         }
       ]
     },
@@ -188,9 +207,13 @@
       "expect": [
         {
           "covers": "F20",
-          "open": true,
           "path": "steps.step4_br_market_block.claims",
           "min_count": 18
+        },
+        {
+          "covers": "F20",
+          "path": "steps.step4_br_market_block.claims[?metric='index_points'].verdict",
+          "equals": "inaccurate"
         }
       ]
     }

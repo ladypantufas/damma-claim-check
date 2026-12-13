@@ -5,10 +5,12 @@
 
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { loadReport } from "@/lib/report/store";
+import { isPostReport } from "@/lib/post/store";
 import type { StoredReport } from "@/lib/report/build";
 import { divergenceText } from "@/lib/market-br/check";
+import RegisterPanel from "@/components/RegisterPanel";
 
 type Report = StoredReport["report"];
 type CheckedClaim = Report["steps"]["step5_cross_check"]["claims"][number];
@@ -20,6 +22,7 @@ const VERDICT: Record<string, { label: string; help: string; cls: string }> = {
   differs_from_coingecko: { label: "Differs from CoinGecko", help: "Volume differs between data sources; this is not called an error.", cls: "bg-line text-foreground" },
   differs_from_cited_source: { label: "Differs from the cited source", help: "The text names its own data source and our source gives another value. Not called an error; the report shows what diverges.", cls: "bg-line text-foreground" },
   inconclusive: { label: "Inconclusive", help: "The method could not decide. The reason is shown.", cls: "bg-line text-ink-soft" },
+  not_checked: { label: "Not checked", help: "Left out on purpose (limit of assets per report on the free data plan).", cls: "bg-line text-ink-soft" },
 };
 
 const PLAIN: Record<string, { label: string; cls: string }> = {
@@ -29,6 +32,7 @@ const PLAIN: Record<string, { label: string; cls: string }> = {
   differs_from_coingecko: { label: "\u2260 Differs from CoinGecko", cls: "bg-warn-soft text-warn" },
   differs_from_cited_source: { label: "\u2260 Differs from the cited source", cls: "bg-warn-soft text-warn" },
   inconclusive: { label: "? Could not decide", cls: "bg-line text-ink-soft" },
+  not_checked: { label: "\u00b7 Not checked (limit)", cls: "bg-line text-ink-soft" },
 };
 
 function headline(s: Report["summary"]) {
@@ -45,6 +49,11 @@ function keepInMind(r: Report): string[] {
   const s2 = r.steps.step2_alterations;
   const s3 = r.steps.step3_sources_and_authors;
   const out: string[] = [];
+  // Warnings about time (old text, rule no longer in force) come first (P3, 13/12/2026).
+  for (const w of r.warnings ?? []) {
+    if (w.code === "cited_rule_no_longer_in_force") out.push(`${w.ref} is no longer in force. ${w.detail} Checked on ${w.checked_at}.`);
+    else out.push(w.detail);
+  }
   const bad = s.overstated + s.inaccurate;
   if (bad) out.push(`${bad} number${bad === 1 ? " does" : "s do"} not match market data at the time of publication.`);
   const cited = s.differs_from_cited_source ?? 0;
@@ -142,6 +151,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const stored = await loadReport(id);
   if (!stored) notFound();
+  if (isPostReport(stored.report)) redirect(`/post?id=${id}`); // post reports have their own page
   const r = stored.report;
   const s = r.summary;
   const s2 = r.steps.step2_alterations;
@@ -199,6 +209,9 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
               <div key={n.quote} className="rounded-xl border border-line bg-card p-4 text-sm">
                 <span className="rounded-full bg-line px-3 py-0.5 text-xs font-medium text-ink-soft">? {NOT_CHECKABLE[n.reason] ?? n.reason}</span>
                 <p className="mt-2 italic">&ldquo;{n.quote}&rdquo;</p>
+                {n.level_context && typeof n.level_context === "object" && "text" in n.level_context ? (
+                  <p className="mt-1 text-ink-soft">{String((n.level_context as { text: string }).text)}</p>
+                ) : null}
               </div>
             ))}
           </section>
@@ -207,7 +220,31 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
         <details className="rounded-2xl border border-line bg-card p-5">
           <summary className="cursor-pointer font-medium">Text checked</summary>
           <p className="mt-3 whitespace-pre-wrap text-sm">{r.input.text}</p>
-          {r.input.article_url && <p className="mt-2 text-sm">Link: {r.input.article_url}</p>}
+          {r.input.article_url && (
+            <p className="mt-2 text-sm">
+              Link: {r.input.article_url}
+              {r.input.text_source === "link" ? " (text read from this page by DAMMA)" : " (text pasted by the person)"}
+            </p>
+          )}
+          {s3.article_page && (
+            <div className="mt-3 flex flex-col gap-1 text-sm">
+              <p className="font-medium">What the page declares</p>
+              {s3.article_page.title && <p>Title: {s3.article_page.title}</p>}
+              <p>Author(s): {s3.article_page.authors.join(", ") || "not declared"}</p>
+              <p>Published: {s3.article_page.published_at ? new Date(s3.article_page.published_at).toUTCString() : "not declared"}</p>
+              <p>{s3.article_page.external_links} link(s) to other sites in the body (listed under sources).</p>
+              {s3.article_page.images.length > 0 && (
+                <p className="text-ink-soft">
+                  {s3.article_page.images.length} image(s) on the page, listed but not analyzed (no validated detector of edited or AI images is used):{" "}
+                  {s3.article_page.images.map((im, i) => (
+                    <a key={im.src} href={im.src} className="underline" target="_blank" rel="noreferrer">
+                      {i + 1}{" "}
+                    </a>
+                  ))}
+                </p>
+              )}
+            </div>
+          )}
         </details>
 
         <details className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5">
@@ -264,7 +301,17 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
               </li>
             ))}
             <li>Links in the text: {s3.sources.length === 0 ? "none" : ""}</li>
-            {s3.sources.map((x) => <li key={x.ref} className="pl-4"><Status s={x.type} /> {x.ref} ({x.criterion})</li>)}
+            {s3.sources.map((x) => (
+              <li key={x.ref} className="pl-4">
+                <Status s={x.type} /> {x.ref} ({x.criterion})
+                {x.validity && (
+                  <span className={x.validity.status === "no_longer_in_force" ? " text-warn" : " text-ink-soft"}>
+                    {" "}In force: {x.validity.status === "in_force" ? "yes" : x.validity.status === "no_longer_in_force" ? "no" : "not checked"}.
+                    {x.validity.source_url && <> Source: <a className="underline" href={x.validity.source_url}>official record</a>, checked {x.validity.checked_at}.</>}
+                  </span>
+                )}
+              </li>
+            ))}
           </ul>
         </Section>
 
@@ -310,6 +357,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
                 <li key={f.id}>
                   <span className="font-medium">{f.id}:</span> &ldquo;{f.quote}&rdquo;
                   <span className="block pl-4 text-ink-soft">Source in the text: {f.source_in_text ?? "none given"}</span>
+                  {f.market_number_not_checked && <span className="block pl-4 text-warn">Has a market number that was not checked against data.</span>}
                 </li>
               ))}
             </ul>
@@ -354,6 +402,8 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             SHA-256 of the canonical report JSON: {stored.sha256} · <a className="underline" href={`/api/report/${r.report_id}`}>raw JSON</a>
           </p>
         </details>
+
+        <RegisterPanel reportId={r.report_id} sha256={stored.sha256} />
       </main>
 
       <footer className="border-t border-line px-6 py-6 text-center text-xs text-ink-soft">

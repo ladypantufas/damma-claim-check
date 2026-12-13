@@ -4,6 +4,7 @@
 import type { NextRequest } from "next/server";
 import { CoinGeckoError } from "@/lib/coingecko/client";
 import { getMarketAt } from "@/lib/coingecko/market";
+import { rateLimit } from "@/lib/ratelimit";
 
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
@@ -16,6 +17,8 @@ const STATUS: Record<CoinGeckoError["kind"], number> = {
 };
 
 export async function GET(request: NextRequest) {
+  const limited = await rateLimit(request, "market");
+  if (limited) return limited;
   const address = request.nextUrl.searchParams.get("address")?.trim() ?? "";
   const time = request.nextUrl.searchParams.get("time")?.trim() ?? "";
 

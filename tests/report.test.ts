@@ -35,7 +35,7 @@ test("report: steps in order, edits in review recorded, hash matches canonical J
     checked_at_time: null, coingecko_value_at_publication: 11.5, coingecko_range_at_publication: null, coingecko_value_now: null, token: null, data_sources: [] } as CheckedClaim;
   const t = new Date("2026-12-12T01:00:00.000Z");
   const r = await buildReport({ text: "x", author_handle: null, published_at: "2026-12-11T00:00:00Z", article_url: null }, extraction, [claim], provenance,
-    { check: async () => checked, now: () => t, id: () => "00000000-0000-4000-8000-000000000000" });
+    { prediction: async () => null, check: async () => checked, now: () => t, id: () => "00000000-0000-4000-8000-000000000000" });
   assert.deepEqual(Object.keys(r.report.steps), ["step1_extraction", "step2_alterations", "step3_sources_and_authors", "step4_blocks", "step4_br_market_block", "step4_journalistic_block", "step4_reputational_block", "step4_news_block", "step5_cross_check"]);
   assert.equal(r.report.steps.step1_extraction.claims_edited_in_review, 1); // 15 -> 12
   assert.equal(r.report.summary.confirmed, 1);
@@ -52,11 +52,11 @@ test("report: blocks combine; reputational snapshot; a block switched off does n
   const checked = { ...claim, verdict: "confirmed", evidence_strength: "concludes", data_sources: [] } as unknown as CheckedClaim;
   const history = async (kind: "outlet" | "author", value: string) => ({ kind, value, earlier_reports: 2, claims_checked: 3, verdicts: { confirmed: 3 } });
   const input = { text: "x", author_handle: "@a", published_at: "2026-12-11T00:00:00Z", article_url: "https://news.example.com/p" };
-  const all = await buildReport(input, extraction, [claim], provenance, { check: async () => checked, history });
+  const all = await buildReport(input, extraction, [claim], provenance, { prediction: async () => null, check: async () => checked, history });
   assert.equal(all.report.steps.step4_blocks.run, "news+journalistic+reputational");
   assert.equal(all.report.steps.step4_reputational_block?.records.length, 2);
   assert.match(all.report.steps.step4_blocks.synthesis.how_they_complement, /one does not change another/);
-  const off = await buildReport({ ...input, blocks: { news: false, reputational: false } }, extraction, [claim], provenance, { check: async () => checked, history });
+  const off = await buildReport({ ...input, blocks: { news: false, reputational: false } }, extraction, [claim], provenance, { prediction: async () => null, check: async () => checked, history });
   assert.equal(off.report.steps.step4_blocks.run, "journalistic");
   assert.equal(off.report.steps.step5_cross_check.claims.length, 0);
   assert.equal(off.report.steps.step4_reputational_block, null);
@@ -79,7 +79,7 @@ test("summary counts every block that checks numbers (News + Brazilian market)",
     { quote: "c", metric: "index_points", asset: "^BVSP", claimed_value: 164174.38, verdict: "inaccurate", source_value: 165174.38, evidence_strength: "concludes", detail: "-", data_source: "brapi.dev" },
   ] as Awaited<ReturnType<typeof import("../src/lib/market-br/check").checkBrClaims>>;
   const r = await buildReport({ text: "O Ibovespa caiu 3% na semana, com 164.174,38 pontos.", author_handle: null, published_at: "2026-12-12T15:00:00Z", article_url: null }, extraction, [claim], provenance,
-    { check: async () => checked, brCheck: br, now: () => new Date("2026-12-12T16:00:00Z"), id: () => "00000000-0000-4000-8000-000000000001" });
+    { prediction: async () => null, check: async () => checked, brCheck: br, now: () => new Date("2026-12-12T16:00:00Z"), id: () => "00000000-0000-4000-8000-000000000001" });
   const s = r.report.summary;
   assert.equal(s.claims_checked, 4);
   assert.equal(s.confirmed, 2);

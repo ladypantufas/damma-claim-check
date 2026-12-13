@@ -27,10 +27,27 @@ interface ExtractResponse {
   claims: Claim[];
   rejected: RejectedClaim[];
   warnings: string[];
+  not_checkable?: { quote: string; reason: string }[];
   model: string;
   extracted_at: string;
   error?: string;
 }
+
+interface ArticleResponse {
+  final_url: string | null;
+  title: string | null;
+  authors: string[];
+  published_at: string | null;
+  site_name: string | null;
+  text: string;
+  links: { text: string; href: string }[];
+  images: { src: string }[];
+  warnings: string[];
+  error?: string;
+}
+
+/** ISO time to the value a datetime-local field shows, in UTC (the field says UTC). */
+const toUtcField = (iso: string) => iso.slice(0, 16);
 
 const input = "w-full rounded-lg border border-line bg-card px-2 py-1 text-sm";
 
@@ -39,12 +56,40 @@ export default function CheckPage() {
   const [author, setAuthor] = useState("");
   const [publishedAt, setPublishedAt] = useState("");
   const [articleUrl, setArticleUrl] = useState("");
+  const [article, setArticle] = useState<ArticleResponse | null>(null);
+  const [articleText, setArticleText] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   const [reporting, setReporting] = useState(false);
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [claims, setClaims] = useState<Claim[] | null>(null);
   const [meta, setMeta] = useState<Omit<ExtractResponse, "claims"> | null>(null);
+
+  async function readArticle() {
+    setReading(true);
+    setError(null);
+    setClaims(null);
+    setMeta(null);
+    setArticle(null);
+    try {
+      const res = await fetch("/api/article", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: articleUrl.trim() }),
+      });
+      const data = (await res.json()) as ArticleResponse;
+      if (!res.ok) throw new Error(`${data.error ?? `HTTP ${res.status}`} You can still paste the text below.`);
+      setArticle(data);
+      setArticleText(data.text);
+      setText(data.text);
+      if (data.published_at) setPublishedAt(toUtcField(data.published_at));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setReading(false);
+    }
+  }
 
   async function extract() {
     setLoading(true);
@@ -84,6 +129,8 @@ export default function CheckPage() {
           // datetime-local has no zone: the field says UTC, so read it as UTC.
           published_at: publishedAt ? new Date(`${publishedAt}:00Z`).toISOString() : null,
           article_url: articleUrl || null,
+          // Only when the text is exactly what DAMMA read from the link.
+          text_source: article && text === articleText ? "link" : undefined,
         }),
       });
       const data = (await res.json()) as { report_id?: string; error?: string };
@@ -112,12 +159,49 @@ export default function CheckPage() {
           </Link>
           <h1 className="text-3xl font-semibold">Check a text</h1>
           <p className="text-ink-soft">
-            Paste a post or article in English or Portuguese. We find its numeric market claims so you can
-            review them before the check.
+            Give the link of an article in English or Portuguese, or paste its text. We find its numeric market
+            claims so you can review them before the check.
           </p>
         </header>
 
         <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
+          <label className="text-sm font-medium">
+            Article link
+            <div className="mt-1 flex gap-2">
+              <input
+                value={articleUrl}
+                onChange={(e) => setArticleUrl(e.target.value)}
+                placeholder="https://"
+                className={input}
+              />
+              <button
+                onClick={readArticle}
+                disabled={reading || !articleUrl.trim().startsWith("https://")}
+                className="shrink-0 rounded-full bg-accent px-4 py-1 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {reading ? "Reading the page..." : "Read the article"}
+              </button>
+            </div>
+          </label>
+          {article && (
+            <div className="rounded-lg border border-line p-3 text-sm">
+              <p className="font-medium">{article.title ?? "Untitled article"}</p>
+              <p className="text-ink-soft">
+                {[article.site_name, article.authors.join(", ") || null, article.published_at ? `${new Date(article.published_at).toUTCString()}` : null]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <p className="text-ink-soft">
+                {article.text.length.toLocaleString("en")} characters read from the page · {article.links.length} links in the body ·{" "}
+                {article.images.length} images (listed, not analyzed)
+              </p>
+              {article.warnings.map((w) => (
+                <p key={w} className="text-warn">{w}</p>
+              ))}
+              {text !== articleText && <p className="text-warn">You edited the text: the report will compare it with the page.</p>}
+            </div>
+          )}
+          <p className="text-sm text-ink-soft">Or paste the text, if the site does not open:</p>
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -133,11 +217,13 @@ export default function CheckPage() {
             </label>
             <label className="text-sm">
               Published at (UTC)
-              <input type="datetime-local" value={publishedAt} onChange={(e) => setPublishedAt(e.target.value)} className={input} />
-            </label>
-            <label className="text-sm sm:col-span-2">
-              Article link (optional, to compare the text with the original page)
-              <input value={articleUrl} onChange={(e) => setArticleUrl(e.target.value)} placeholder="https://" className={input} />
+              <span className="flex gap-2">
+                <input type="datetime-local" value={publishedAt} onChange={(e) => setPublishedAt(e.target.value)} className={input} />
+                {/* A comment pasted right after it was posted: the person sets the time, DAMMA never assumes it. */}
+                <button type="button" onClick={() => setPublishedAt(toUtcField(new Date().toISOString()))} className="shrink-0 rounded-full border border-line px-3 text-xs">
+                  Now
+                </button>
+              </span>
             </label>
           </div>
           <button
@@ -160,7 +246,20 @@ export default function CheckPage() {
             {claims.length === 0 && (
               <p className="rounded-2xl border border-line bg-card p-5 text-ink-soft">
                 No numeric market claims found in this text.
+                {(meta?.not_checkable?.length ?? 0) > 0 && " You can still create the report: the statements below appear in it as opinions or predictions, never rated."}
               </p>
+            )}
+
+            {(meta?.not_checkable?.length ?? 0) > 0 && (
+              <div className="rounded-2xl border border-line bg-card p-5 text-sm">
+                <p className="font-medium">Opinions, predictions and facts without a market number ({meta?.not_checkable?.length})</p>
+                <p className="text-ink-soft">
+                  Not rated. For a prediction about a token, the report shows the token&apos;s CoinGecko price when the report is made and whether the text cites a source.
+                </p>
+                <ul className="mt-2 flex flex-col gap-1">
+                  {meta?.not_checkable?.map((n) => <li key={n.quote} className="italic">&ldquo;{n.quote}&rdquo;</li>)}
+                </ul>
+              </div>
             )}
 
             {claims.map((c, i) => (

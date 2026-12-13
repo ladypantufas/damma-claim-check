@@ -42,6 +42,18 @@ const SCHEMA = [
      token_id TEXT,
      PRIMARY KEY (report_id, claim_id)
    )`,
+  // Step 5 (13/12/2026): the report hash on Solana devnet. Kept outside the report JSON, so
+  // registering never changes the hash it registers.
+  `CREATE TABLE IF NOT EXISTS registrations (
+     report_id TEXT PRIMARY KEY,
+     sha256 TEXT NOT NULL,
+     cluster TEXT NOT NULL,
+     signature TEXT NOT NULL,
+     issuer TEXT NOT NULL,
+     cosigner TEXT NOT NULL,
+     memo TEXT NOT NULL,
+     registered_at TEXT NOT NULL
+   )`,
 ];
 
 let dbPromise: Promise<Db> | null = null;

@@ -15,9 +15,16 @@ export function normalizeText(text: string): string {
   return text.normalize("NFC").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * The cache keeps results AFTER our validation rules ran on the model's answer. When those rules
+ * change, old entries would keep the old behavior (found 13/12/2026: a fix to the qualifier did not
+ * reach cached texts). Change this value whenever validation or post-processing rules change.
+ */
+export const RULES_VERSION = "2026-12-13-p2";
+
 export function cacheKey(parts: { model: string; promptVersion: string; text: string }): string {
   return createHash("sha256")
-    .update(JSON.stringify([parts.model, parts.promptVersion, normalizeText(parts.text)]))
+    .update(JSON.stringify([parts.model, parts.promptVersion, RULES_VERSION, normalizeText(parts.text)]))
     .digest("hex");
 }
 
@@ -59,5 +66,10 @@ function remember(key: string, value: unknown) {
 
 /** For tests. */
 export function clearMemoryCache() {
+  memory.clear();
+}
+
+/** Empties the memory layer (measurement scripts only). */
+export function cacheClear(): void {
   memory.clear();
 }

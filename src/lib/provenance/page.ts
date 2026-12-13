@@ -10,6 +10,26 @@ export interface PageResult {
 }
 
 const MAX_BYTES = 2_000_000;
+// Many news sites refuse requests that do not look like a browser (F23 follow-up, 13/12/2026).
+const HEADERS = {
+  "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+  accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+  "accept-language": "pt-BR,pt;q=0.9,en;q=0.8",
+};
+const CACHE_MS = 10 * 60_000;
+const cache = new Map<string, { at: number; page: PageResult }>();
+
+/** Decode with the charset the page declares (some Brazilian sites still use ISO-8859-1). */
+export function decodeHtml(bytes: Uint8Array, contentType: string | null): string {
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 4096));
+  const declared =
+    /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ?? "utf-8";
+  try {
+    return new TextDecoder(declared.toLowerCase()).decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+}
 
 export function isSafePublicUrl(raw: string): boolean {
   let u: URL;
@@ -29,19 +49,30 @@ export async function fetchPublicPage(url: string | null): Promise<PageResult> {
   const fail = (detail: string): PageResult => ({ ok: false, html: "", final_url: null, detail });
   if (!url) return fail("No article link was given.");
   if (!isSafePublicUrl(url)) return fail("The link is not a public https page.");
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.page;
   try {
     let current = url;
     let res: Response | null = null;
     for (let hop = 0; hop < 4; hop++) {
-      res = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(8_000), headers: { "user-agent": "DAMMA-ClaimCheck/0.1" } });
+      res = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: HEADERS });
       const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
       if (!next) break;
       current = new URL(next, current).toString();
       if (!isSafePublicUrl(current)) return fail("The link redirects to a page that is not public https.");
     }
-    if (!res || !res.ok) return fail(`The page could not be read (HTTP ${res?.status ?? "none"}).`);
-    return { ok: true, html: (await res.text()).slice(0, MAX_BYTES), final_url: current, detail: "" };
+    if (!res || !res.ok) {
+      const why = res?.status === 401 || res?.status === 403 ? " The site refuses automated reading; paste the text instead." : "";
+      return fail(`The page could not be read (HTTP ${res?.status ?? "none"}).${why}`);
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer()).subarray(0, MAX_BYTES);
+    const page = { ok: true, html: decodeHtml(bytes, res.headers.get("content-type")), final_url: current, detail: "" };
+    if (cache.size > 50) cache.clear();
+    cache.set(url, { at: Date.now(), page });
+    return page;
   } catch (e) {
-    return fail(`The page could not be read (${(e as Error).name}).`);
+    const err = e as Error & { cause?: { code?: string } };
+    const code = err.cause?.code ? `, ${err.cause.code}` : "";
+    return fail(`The page could not be read (${err.name}${code}).`);
   }
 }
