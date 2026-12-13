@@ -47,3 +47,10 @@ test("RATE_LIMIT=off turns it off", async () => {
   for (let i = 0; i < RULES.register.perIp + 2; i++) assert.equal(await rateLimit(req("1.1.1.1"), "register", T), null);
   delete process.env.RATE_LIMIT;
 });
+
+test("an error from request.headers is not swallowed (Next.js uses it to mark the route as dynamic)", async () => {
+  const signal = new Error("bail out of prerendering");
+  const r = new Request("http://x/api/market-at");
+  Object.defineProperty(r, "headers", { get: () => { throw signal; } });
+  await assert.rejects(rateLimit(r, "market", T), (e) => e === signal);
+});
