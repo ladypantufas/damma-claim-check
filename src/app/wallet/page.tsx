@@ -147,6 +147,11 @@ export default function WalletPage() {
               ))}
             </section>
           )}
+
+          <p className="mt-auto pt-2 text-center text-[11px] text-ink-soft">
+            Not investment advice. DAMMA verifies factual claims against public data only.{" "}
+            <a href="https://www.coingecko.com" target="_blank" rel="noreferrer" className="underline">Data provided by CoinGecko</a>.
+          </p>
         </main>
 
         <nav className="grid grid-cols-3 border-t border-line bg-card text-xs">

@@ -89,6 +89,24 @@ test("signals: market numbers, targets with deadline, urgency and guarantee", as
   assert.deepEqual(promoPhrases("Last chance! Guaranteed profit, no risk").map((p) => p.kinds), [["urgency"], ["guarantee"]]);
 });
 
+test("amounts: English and Portuguese styles (13/12/2026: US$ 57,69 was read as 5,769)", async () => {
+  const { parseAmount } = await import("../src/lib/post/parse");
+  const { marketNumbers, priceTargets } = await import("../src/lib/post/signals");
+  assert.equal(parseAmount("57,69"), 57.69);
+  assert.equal(parseAmount("57.69"), 57.69);
+  assert.equal(parseAmount("1,500"), 1500);
+  assert.equal(parseAmount("1,234.56"), 1234.56);
+  assert.equal(parseAmount("1.234,56"), 1234.56);
+  assert.equal(parseAmount("1.234.567"), 1234567);
+  assert.equal(parseAmount("47.700", true), 47700); // "US$ 47.700"
+  assert.equal(parseAmount("1.500"), 1.5); // "$1.500" in an English post stays a decimal
+  assert.deepEqual(marketNumbers("$SOL a US$ 57,69.", ["SOL"]).map((m) => m.claimed_value), [57.69]);
+  assert.deepEqual(marketNumbers("$SOL price $57.69, mcap over $30B.", ["SOL"]).map((m) => [m.metric, m.claimed_value]), [["price", 57.69], ["market_cap", 30e9]]);
+  assert.deepEqual(marketNumbers("$PETR4 cotada a R$ 38,10.", ["PETR4"]), []); // reais are never compared with USD data
+  assert.deepEqual(priceTargets("$SOL to US$ 1.000 até março", ["SOL"], new Date("2026-12-13T12:00:00Z")).map((t) => t.target), [1000]);
+  assert.deepEqual(tradeClaims("Sold $1,250.5M of AMZN.").map((t) => t.claimed_value), [1250.5e6]);
+});
+
 test("post: the project's own account is an interested source; unlisted new pool is a signal", async () => {
   const r = await checkPost("Cyber Agent Cash ($CAC) market cap over $2M", {
     search: async (ticker, name) => ({ ticker, name, status: "identified", token: { ref: "ADDR", name: "CAC", symbol: "CAC", kind: "onchain", liquidity_usd: 13791, volume_24h_usd: 1045, pool_created_at: "2026-12-01T00:00:00Z" }, candidates: [], how: "one", data_sources: [] }),
