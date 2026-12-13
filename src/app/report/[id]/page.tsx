@@ -67,7 +67,9 @@ const NOT_CHECKABLE: Record<string, string> = {
   opinion_or_prediction: "Opinion or prediction",
   non_numeric_fact: "Fact without a market number",
   derivatives_market: "Derivatives market (not comparable with spot data)",
-  price_level_analysis: "Chart level (support, resistance or target)",
+  price_level_analysis: "Chart level, threshold or condition (support, resistance, target)",
+  fund_flows: "Money in or out of funds such as ETFs (not trading volume)",
+  order_flow: "Buyers against sellers (a balance, not total volume)",
 };
 
 const fmt = (v: number | null | undefined, unit: string) =>

@@ -74,7 +74,7 @@ export async function runProvenance(input: ProvenanceInput, deps: Deps = {}): Pr
       token_errors.push({ contract_address: address, reason });
     }
   }
-  const label = (t: ResolvedToken) => t.symbol?.toUpperCase() ?? t.name ?? t.contract_address;
+  const label = (t: ResolvedToken) => t.symbol?.toUpperCase() ?? t.name ?? t.contract_address ?? t.coingecko_id ?? "token";
 
   const author = checkAuthor(input.author_handle, resolved.map((t) => ({ label: label(t), official_twitter: t.official_twitter })));
   if (token_errors.length && author.status !== "official_project_account" && input.author_handle) {
@@ -94,7 +94,7 @@ export async function runProvenance(input: ProvenanceInput, deps: Deps = {}): Pr
       byline: checkByline(page, input.article_url),
       statements: await statements(input.text),
     },
-    tokens: resolved.map((t) => ({ contract_address: t.contract_address, name: t.name, symbol: t.symbol, coingecko_id: t.coingecko_id })),
+    tokens: resolved.map((t) => ({ contract_address: t.contract_address ?? "", name: t.name, symbol: t.symbol, coingecko_id: t.coingecko_id })),
     token_errors,
     data_sources: resolved.flatMap((t) => t.sources),
     started_at,

@@ -7,6 +7,15 @@ import type { Claim, NotCheckable } from "../claims/schema";
 
 import { getHourlyCandles, getMarketAt, type DataSource, type HourCandle, type MarketSnapshot } from "../coingecko/market";
 import { CoinGeckoError } from "../coingecko/client";
+import { coinRef, nativeCoinId } from "../coingecko/native";
+
+/** Contract address, or a CoinGecko id for a coin without contract (bitcoin, ether...). */
+export function marketRef(contractAddress: string | null | undefined, mention: string | null | undefined): string | null {
+  if (contractAddress) return contractAddress;
+  const id = nativeCoinId(mention);
+  return id ? coinRef(id) : null;
+}
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export interface CheckedClaim extends Claim, Classification {
   evidence_strength: EvidenceStrength | null;
@@ -19,7 +28,7 @@ export interface CheckedClaim extends Claim, Classification {
   /** Price only: low and high traded around the publication time, when CoinGecko has them. */
   coingecko_range_at_publication: { low: number; high: number } | null;
   coingecko_value_now: number | null;
-  token: { name: string | null; symbol: string | null; contract_address: string; coingecko_id: string | null } | null;
+  token: { name: string | null; symbol: string | null; contract_address: string | null; coingecko_id: string | null } | null;
   data_sources: DataSource[];
 }
 
@@ -59,7 +68,8 @@ export async function checkClaim(
   };
   const done = (c: Classification): CheckedClaim => ({ ...base, ...c });
 
-  if (!claim.contract_address) {
+  const ref = marketRef(claim.contract_address, claim.token_mention);
+  if (!ref) {
     return done(inconclusive("ambiguous_token", "No contract address: the token cannot be identified with certainty. Add it in the review step."));
   }
   const timeText = claim.claim_time ?? publishedAt;
@@ -70,8 +80,23 @@ export async function checkClaim(
   if (at.getTime() > now.getTime()) return done(inconclusive("missing_time", "The publication time is in the future."));
   base.checked_at_time = at.toISOString();
 
+  if (claim.metric === "price_change_pct" && claim.calendar_period) {
+    return done(inconclusive("calendar_period", "The text uses a calendar period (for example \"last week\"); this version only checks periods counted back from the publication time."));
+  }
+  // A named weekday ("on Wednesday") moves the claim away from the publication time.
+  // Within the day before publication it is checked as a past move; earlier, not compared.
+  // Days are counted in UTC, an ESTIMATE near midnight.
+  let namedDayPast = false;
+  if (claim.named_day !== undefined && claim.named_day !== null && !claim.claim_time) {
+    const back = (at.getUTCDay() - claim.named_day + 7) % 7;
+    if (back * 86400 > PRICE_LEVEL_WINDOW_SECONDS) {
+      return done(inconclusive("named_day_outside_window", `The text places this number on ${WEEKDAY_NAMES[claim.named_day]}, ${back} day(s) before publication, outside the ${PRICE_LEVEL_WINDOW_SECONDS / 3600}-hour window checked. Not compared.`));
+    }
+    namedDayPast = back > 0;
+  }
+
   try {
-    const snap = await market(claim.contract_address, at);
+    const snap = await market(ref, at);
     base.data_sources.push(...snap.sources);
     base.token = {
       name: snap.token.name,
@@ -81,8 +106,8 @@ export async function checkClaim(
     };
 
     // A past move ("pulled back to $X"): compared with the period's hourly low/high, not the publication hour.
-    if (claim.metric === "price" && priceRole(claim.quote, claim.claimed_value) === "event") {
-      const w = await candles(claim.contract_address, Math.floor(at.getTime() / 1000), PRICE_LEVEL_WINDOW_SECONDS);
+    if (claim.metric === "price" && (priceRole(claim.quote, claim.claimed_value) === "event" || namedDayPast)) {
+      const w = await candles(ref, Math.floor(at.getTime() / 1000), PRICE_LEVEL_WINDOW_SECONDS);
       base.data_sources.push(...w.sources);
       const days = PRICE_LEVEL_WINDOW_SECONDS / 86400;
       const win = w.candles.length ? { low: Math.min(...w.candles.map((c) => c.low)), high: Math.max(...w.candles.map((c) => c.high)), days } : null;
@@ -100,7 +125,7 @@ export async function checkClaim(
       if (!secs) {
         return done(inconclusive("missing_period", "The text does not state the period of the price change (for example 24h or 7d)."));
       }
-      const before = await market(claim.contract_address, new Date(at.getTime() - secs * 1000));
+      const before = await market(ref, new Date(at.getTime() - secs * 1000));
       base.data_sources.push(...before.sources);
       const p1 = readMetric(snap, "price");
       const p0 = readMetric(before, "price");
@@ -127,7 +152,7 @@ export async function checkClaim(
     // "now", for context only. Never used for the verdict. Failure is not an error.
     if (claim.metric !== "price_change_pct") {
       try {
-        const nowSnap = await market(claim.contract_address, now);
+        const nowSnap = await market(ref, now);
         base.coingecko_value_now = nowSnap.metrics[claim.metric]?.value ?? null;
         base.data_sources.push(...nowSnap.sources);
       } catch {
@@ -157,10 +182,17 @@ export async function levelContext(
   publishedAt: string | null,
   { candles = getHourlyCandles }: { candles?: CandlesFn } = {},
 ) {
-  const address = contractAddress ?? item.level?.contract_address ?? null;
+  const address = contractAddress ?? marketRef(item.level?.contract_address, item.level?.token_mention);
   if (!item.level || !address || !publishedAt || Number.isNaN(Date.parse(publishedAt))) return null;
   const toSec = Math.floor(Date.parse(publishedAt) / 1000);
   const w = await candles(address, toSec, PRICE_LEVEL_WINDOW_SECONDS);
+  // A number far from every price in the window is not a level of this asset (real case:
+  // "US$ 1.200 acima dos US$ 46.492" gave the level 1,200 for bitcoin). No context then.
+  if (w.candles.length) {
+    const low = Math.min(...w.candles.map((c) => c.low));
+    const high = Math.max(...w.candles.map((c) => c.high));
+    if (item.level.value < low * 0.5 || item.level.value > high * 1.5) return null;
+  }
   const t = countTouches(w.candles, item.level.value);
   const days = PRICE_LEVEL_WINDOW_SECONDS / 86400;
   return {

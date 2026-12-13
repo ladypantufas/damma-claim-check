@@ -3,6 +3,7 @@
 // and read its official links.
 
 import { cgGet, CoinGeckoError, type Sourced } from "./client";
+import { coinIdFromRef } from "./native";
 import { PRICE_RANGE_LOOKBACK_SECONDS } from "../check/tolerances";
 import {
   candleContaining,
@@ -24,7 +25,8 @@ export interface DataSource {
 }
 
 export interface ResolvedToken {
-  contract_address: string;
+  /** Null for coins without a token contract (bitcoin, ether...), found by CoinGecko id. */
+  contract_address: string | null;
   /** "coin": listed on CoinGecko; "onchain": only tracked through DEX pools. */
   kind: "coin" | "onchain";
   coingecko_id: string | null;
@@ -93,9 +95,30 @@ export function cleanTwitterHandle(raw: unknown): string | null {
 const cleanList = (xs: unknown): string[] =>
   Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
 
-/** Find a Solana token by contract address: listed coin first, then onchain data. */
+/**
+ * Find a Solana token by contract address: listed coin first, then onchain data.
+ * A "coingecko:<id>" reference (native coins, see native.ts) reads the coin by id.
+ */
 export async function resolveToken(contractAddress: string): Promise<ResolvedToken> {
   const address = contractAddress.trim();
+  const coinId = coinIdFromRef(address);
+  if (coinId) {
+    const coin = await cgGet<CoinByContract>(
+      `/coins/${coinId}`,
+      { localization: "false", tickers: "false", market_data: "false", community_data: "false", developer_data: "false" },
+      { ttlSeconds: DAY },
+    );
+    return {
+      contract_address: null,
+      kind: "coin",
+      coingecko_id: coin.data.id,
+      name: coin.data.name ?? null,
+      symbol: coin.data.symbol ?? null,
+      official_twitter: cleanTwitterHandle(coin.data.links?.twitter_screen_name),
+      official_websites: cleanList(coin.data.links?.homepage),
+      sources: [src(coin)],
+    };
+  }
   try {
     const coin = await cgGet<CoinByContract>(`/coins/solana/contract/${address}`, {}, { ttlSeconds: DAY });
     return {
@@ -177,7 +200,9 @@ export async function getMarketAt(contractAddress: string, at: Date): Promise<Ma
 
   // Current pool liquidity (both paths). Failure here must not break the rest.
   let pool: Awaited<ReturnType<typeof mainPool>>["pool"] = null;
-  try {
+  if (!token.contract_address) {
+    unavailable.pool_liquidity = "metric_unavailable"; // a native coin has no Solana pool of its own
+  } else try {
     const main = await mainPool(token.contract_address);
     pool = main.pool;
     sources.push(main.source);
@@ -247,7 +272,7 @@ export async function getMarketAt(contractAddress: string, at: Date): Promise<Ma
   }
   const ohlcv = await cgGet<OhlcvResponse>(
     `/onchain/networks/solana/pools/${pool.address}/ohlcv/hour`,
-    { aggregate: 1, before_timestamp: atSec, limit: 24, currency: "usd", token: token.contract_address },
+    { aggregate: 1, before_timestamp: atSec, limit: 24, currency: "usd", token: token.contract_address ?? undefined },
     { ttlSeconds: DAY },
   );
   sources.push(src(ohlcv));
@@ -313,12 +338,13 @@ export async function getHourlyCandles(
       sources,
     };
   }
+  if (!token.contract_address) return { candles: [], sources };
   const { pool, source } = await mainPool(token.contract_address);
   sources.push(source);
   if (!pool) return { candles: [], sources };
   const ohlcv = await cgGet<OhlcvResponse>(
     `/onchain/networks/solana/pools/${pool.address}/ohlcv/hour`,
-    { aggregate: 1, before_timestamp: toSec, limit: Math.min(1000, Math.ceil(windowSec / HOUR)), currency: "usd", token: token.contract_address },
+    { aggregate: 1, before_timestamp: toSec, limit: Math.min(1000, Math.ceil(windowSec / HOUR)), currency: "usd", token: token.contract_address ?? undefined },
     { ttlSeconds: DAY },
   );
   sources.push(src(ohlcv));
