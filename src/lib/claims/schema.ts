@@ -1,4 +1,4 @@
-import { priceRole } from "../check/rules";
+import { clauseAround, priceRole } from "../check/rules";
 
 // Claim extraction format (guide section 5.2) and strict validation of
 // whatever the LLM returns. Anything that cannot be traced back to the
@@ -31,6 +31,10 @@ export interface Claim {
   claim_time: string | null;
   /** Which models found this claim (cross-check). One model only = the person should review it. */
   found_by?: string[];
+  /** Weekday the sentence places the number on (0 = Sunday), read by a fixed rule. Null or missing: none. */
+  named_day?: number | null;
+  /** true when the sentence uses a calendar period ("last week") instead of one counted back from publication. */
+  calendar_period?: boolean;
 }
 
 export interface RejectedClaim {
@@ -43,7 +47,7 @@ export interface RejectedClaim {
  * opinions and predictions can never be checked; facts without a number
  * ("listed on X", "partnership with Y") are facts this version does not check.
  */
-export const NOT_CHECKABLE_REASONS = ["opinion_or_prediction", "non_numeric_fact", "derivatives_market", "price_level_analysis"] as const;
+export const NOT_CHECKABLE_REASONS = ["opinion_or_prediction", "non_numeric_fact", "derivatives_market", "price_level_analysis", "fund_flows", "order_flow"] as const;
 
 /**
  * Futures, perpetuals, derivatives, open interest and funding are a different
@@ -52,6 +56,52 @@ export const NOT_CHECKABLE_REASONS = ["opinion_or_prediction", "non_numeric_fact
  */
 const DERIVATIVES = /perp|perpetual|derivativ|futures|futuros|open interest|interesse em aberto|funding rate|taxa de financiamento/i;
 const OPEN_INTEREST_ABBR = /\bOI\b/; // case-sensitive: "oi" is also Portuguese for "hi"
+/**
+ * Money moving in or out of funds (ETF inflows and outflows). It is not trading
+ * volume, and CoinGecko has no fund-flow data: "fund_flows", never compared.
+ * Real case: CoinDesk, 12/12/2026 (ETF outflows read as 24h volume).
+ */
+const FUND_FLOWS = /\bETFs?\b|fundos? (?:negociados|de [ií]ndice)|sa[ií]das? (?:l[ií]quidas?|j[aá])|entradas? l[ií]quidas?|\bsa[ií]das\b|\b(?:net )?(?:in|out)flows?\b|resgates|aportes l[ií]quidos/i;
+/**
+ * Buyers against sellers ("buy orders exceeded sell orders by US$ 40 million"): a
+ * balance between two sides, not the total traded. CoinGecko volume cannot check it.
+ */
+const ORDER_FLOW = /compradores|vendedores|(?:vendas|compras) superaram|buyers|sellers|buy-side|sell-side|taker|net (?:buying|selling)|delta/i;
+const WEEKDAYS: [RegExp, number][] = [
+  [/\bdomingo\b|\bsunday\b/i, 0],
+  [/\bsegunda(?:-feira)?\s*(?:\(\d{1,2}\)|-feira)|\bna segunda\b|\bmonday\b/i, 1],
+  [/\bter[cç]a(?:-feira)?\b|\btuesday\b/i, 2],
+  [/\bquarta(?:-feira)?\b|\bwednesday\b/i, 3],
+  [/\bquinta(?:-feira)?\b|\bthursday\b/i, 4],
+  [/\bsexta(?:-feira)?\b|\bfriday\b/i, 5],
+  [/\bs[aá]bado\b|\bsaturday\b/i, 6],
+];
+/** A calendar period ("last week", "this month"), not a period counted back from publication. */
+const CALENDAR_PERIOD = /semana passada|[uú]ltima semana|nesta semana|esta semana|m[eê]s passado|neste m[eê]s|no ano|neste ano|last week|this week|last month|this month|this year|year to date|\bytd\b/i;
+const FALL_WORDS = /\b(?:perdeu|perde|caiu|cai|recuou|recua|queda|desvaloriz\w*|baixa|fell|dropped|lost|declined|slid|down)\b/i;
+const RISE_WORDS = /\b(?:subiu|sobe|alta|ganhou|valoriz\w*|avan[cç]\w*|rose|gained|climbed|jumped|up)\b/i;
+
+/** The sentence of the source text that holds the quote (the quote itself if not found). */
+export function sentenceAround(sourceText: string, quote: string): string {
+  const flat = sourceText.replace(/\s+/g, " ");
+  const q = quote.replace(/\s+/g, " ").trim();
+  const i = flat.toLowerCase().indexOf(q.toLowerCase());
+  if (i < 0) return quote;
+  const before = flat.slice(0, i);
+  const startCut = Math.max(before.lastIndexOf(". "), before.lastIndexOf("! "), before.lastIndexOf("? "));
+  const start = startCut >= 0 ? startCut + 2 : 0;
+  const afterStart = i + q.length;
+  // A quote that already ends its sentence must not pull in the next one.
+  const m = /[.!?]$/.test(q) ? { index: -1 } : /[.!?](?:\s|$)/.exec(flat.slice(afterStart));
+  const end = m ? afterStart + m.index + 1 : flat.length;
+  return flat.slice(start, end).trim();
+}
+
+/** Weekday named in the sentence (0 = Sunday), or null when none or more than one. */
+export function namedWeekday(sentence: string): number | null {
+  const hits = WEEKDAYS.filter(([re]) => re.test(sentence)).map(([, d]) => d);
+  return hits.length === 1 ? hits[0] : null;
+}
 export type NotCheckableReason = (typeof NOT_CHECKABLE_REASONS)[number];
 export interface NotCheckable {
   quote: string;
@@ -246,6 +296,7 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
       result.warnings.push(`${id}: qualifier "${String(item.qualifier)}" has no matching word in the quote, set to "exact"`);
     }
 
+    const sentence = sentenceAround(sourceText, quote);
     if (metric === "price" && priceRole(quote, value) === "level_analysis") {
       result.not_checkable = result.not_checkable ?? [];
       if (!result.not_checkable.some((n) => n.quote === quote)) {
@@ -254,23 +305,52 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
       result.warnings.push("price claim moved to not_checkable: chart level (support, resistance, target), an interpretation");
       continue;
     }
-    if (DERIVATIVES.test(quote) || OPEN_INTEREST_ABBR.test(quote)) {
+    // Volume figures are read with their whole sentence: "superou em US$ 176,5 milhões"
+    // only says it is perpetual futures, ETF money or a buyers-vs-sellers balance there.
+    const volumeLike = metric === "volume_24h" || metric === "market_cap" || metric === "pool_liquidity";
+    const scope = volumeLike ? sentence : quote;
+    if (volumeLike && FUND_FLOWS.test(sentence)) {
+      result.not_checkable = result.not_checkable ?? [];
+      if (!result.not_checkable.some((n) => n.quote === quote)) result.not_checkable.push({ quote, reason: "fund_flows" });
+      result.warnings.push(`${metric} claim moved to not_checkable: money moving in or out of funds (ETF), not trading volume`);
+      continue;
+    }
+    if (DERIVATIVES.test(scope) || OPEN_INTEREST_ABBR.test(scope)) {
       result.not_checkable = result.not_checkable ?? [];
       if (!result.not_checkable.some((n) => n.quote === quote)) result.not_checkable.push({ quote, reason: "derivatives_market" });
       result.warnings.push(`${metric} claim moved to not_checkable: derivatives market, not comparable with CoinGecko spot data`);
       continue;
     }
+    if (volumeLike && ORDER_FLOW.test(sentence)) {
+      result.not_checkable = result.not_checkable ?? [];
+      if (!result.not_checkable.some((n) => n.quote === quote)) result.not_checkable.push({ quote, reason: "order_flow" });
+      result.warnings.push(`${metric} claim moved to not_checkable: buyers against sellers, not the total volume`);
+      continue;
+    }
+    // Sign from the text: "perdeu 46%" is a fall even when the model wrote 46.
+    let claimed = value;
+    if (metric === "price_change_pct" && value > 0) {
+      const clause = clauseAround(sentence, value);
+      if (FALL_WORDS.test(clause) && !RISE_WORDS.test(clause)) {
+        claimed = -value;
+        result.warnings.push(`${id}: price change sign set to negative, the text describes a fall`);
+      }
+    }
+    const namedDay = namedWeekday(sentence);
+    const calendar = metric === "price_change_pct" && CALENDAR_PERIOD.test(sentence);
     result.claims.push({
       id,
       quote,
       token_mention: tokenMention,
       contract_address: contract,
       metric,
-      claimed_value: value,
+      claimed_value: claimed,
       qualifier,
       unit: item.unit as Unit,
       period: strOrNull(item.period),
       claim_time: claimTime,
+      ...(namedDay !== null ? { named_day: namedDay } : {}),
+      ...(calendar ? { calendar_period: true } : {}),
     });
   }
   const fromModel = quoted(raw.not_checkable, NOT_CHECKABLE_REASONS, text, "not_checkable", result);
