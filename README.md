@@ -119,6 +119,10 @@ Still to add:
 - **Language models can miss claims**; claims found by only one model go to human review.
 - **Solana registration is devnet only**; no NFT yet.
 
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
+
 ## Golden cases (casos-ouro)
 
 
