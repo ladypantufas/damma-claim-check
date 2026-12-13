@@ -44,12 +44,14 @@ test("statements: full name from the model kept when the sentence has only the s
     { n: 3, speaker: "porta-voz da Character.ai", role: "porta-voz", speaker_is_company_insider: true },
     { n: 4, speaker: "Ana Galvão", role: null },
     { n: 4, speaker: "Ana Silva", role: null },
+    { n: 3, speaker: "porta-voz", role: null, speaker_is_company_insider: true },
   ] }, sentences);
   assert.deepEqual(r.attributed.map((a) => [a.speaker, a.role, a.interested_source]), [
     ["Calli Schroeder", "diretora do Programa Y", false],
     ["Schroeder", "diretora do Programa Y", false],
     ["porta-voz da Character.ai", "porta-voz", true],
     ["Galvão", null, false],
+    ["porta-voz", null, true], // role written only in the speaker words still counts
   ]);
 });
 

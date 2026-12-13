@@ -9,6 +9,9 @@ import { isDailyQuota, reasoningFields } from "../claims/groq";
 import { cacheGet, cacheKey, cacheSet } from "../claims/cache";
 import { splitSentences } from "./context";
 
+// Measured 12/13/2026 on the BBC text: "low" found 5 of 14 attributed statements and 12 of 32 opinions,
+// so this call keeps "medium" (about 3,000 output tokens instead of 800). Extraction keeps "low" (10/10).
+const STATEMENTS_EFFORT = "medium" as const;
 export const statementsModel = () => process.env.GROQ_STATEMENTS_MODEL?.trim() || "openai/gpt-oss-120b";
 
 export interface AttributedStatement {
@@ -91,7 +94,7 @@ export function readStatements(raw: unknown, sentences: string[]): Pick<Statemen
     }
     const role = typeof x.role === "string" && x.role.trim() && quote.toLowerCase().includes(x.role.trim().toLowerCase()) ? x.role.trim() : null;
     // Insider only when the model says so AND the written role supports it, or the speaker is the company itself (no role, no person words).
-    const insider = x.speaker_is_company_insider === true && (role ? INTERESTED_ROLE.test(role) : !/\s/.test(speaker) || /^(a|o|the)\s/i.test(speaker));
+    const insider = x.speaker_is_company_insider === true && (role ? INTERESTED_ROLE.test(role) : INTERESTED_ROLE.test(speaker) || !/\s/.test(speaker) || /^(a|o|the)\s/i.test(speaker));
     if (!attributed.some((s) => s.quote === quote && s.speaker === speaker)) attributed.push({ quote, speaker, role, interested_source: insider });
   }
   // A role written in another sentence for the same speaker (full name or surname) is reused.
@@ -129,7 +132,7 @@ export async function checkStatements(text: string): Promise<StatementsResult> {
         method: "POST",
         headers,
         signal: AbortSignal.timeout(60_000),
-        body: JSON.stringify({ model, temperature: 0, ...reasoningFields(model), max_completion_tokens: 8000, messages: [{ role: "user", content: buildStatementsPrompt(sentences) }], response_format: { type: "json_object" } }),
+        body: JSON.stringify({ model, temperature: 0, ...reasoningFields(model, STATEMENTS_EFFORT), max_completion_tokens: 8000, messages: [{ role: "user", content: buildStatementsPrompt(sentences) }], response_format: { type: "json_object" } }),
       });
       if (res.status === 429) {
         const body = await res.text().catch(() => "");

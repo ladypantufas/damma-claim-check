@@ -29,10 +29,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * output tokens of the statements call were reasoning. GROQ_REASONING_EFFORT=low|medium|high; other
  * models get no field (they may not accept it).
  */
-export function reasoningFields(model: string): { reasoning_effort?: string } {
+export function reasoningFields(model: string, fallback: "low" | "medium" = "low"): { reasoning_effort?: string } {
   if (!/gpt-oss/i.test(model)) return {};
   const e = process.env.GROQ_REASONING_EFFORT?.trim().toLowerCase();
-  return { reasoning_effort: e === "medium" || e === "high" ? e : "low" };
+  return { reasoning_effort: e === "low" || e === "medium" || e === "high" ? e : fallback };
 }
 
 /** A 429 for the daily quota (tokens or requests per day): retrying within minutes will not help. */
