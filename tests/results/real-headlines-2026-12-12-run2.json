@@ -1,0 +1,1014 @@
+{
+ "run_at": "2026-12-12T17:50Z",
+ "note": "Second real run after commit 1847187 (qualifier, price range, retry). JTO and PYTH cases did not run: Gemini free tier daily quota (20 requests/day per model) and one 503 high demand. Their checks from the first run (tests/results/real-headlines-2026-12-12.json) stay valid for JTO (confirmed).",
+ "results": [
+  {
+   "text": "Jito's JTO Falls 46% in 28 Days, Lagging BTC and ETH",
+   "source_name": "The Defiant",
+   "url": "https://thedefiant.io/news/markets/jito-s-jto-falls-46-in-28-days-lagging-btc-and-eth",
+   "published_at": "2026-11-19T17:29:54Z",
+   "contract_address_added_in_review": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+   "token_symbol": "JTO",
+   "token_names": [
+    "jto",
+    "jito"
+   ],
+   "extract_status": 429,
+   "extracted": [],
+   "extract_error": "Language model rate limit reached. Try again in a minute.",
+   "without_address": null,
+   "with_address": null
+  },
+  {
+   "text": "DeFi and AI Tokens Rally Broadly, RAY Up Over 21% in 24 Hours",
+   "source_name": "PANews (EN)",
+   "url": "https://www.panewslab.com/en/articles/01a24b62-62f3-75a2-b017-3a82e3d46c53",
+   "published_at": "2026-12-06T12:44:28Z",
+   "contract_address_added_in_review": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+   "token_symbol": "RAY",
+   "token_names": [
+    "ray",
+    "raydium"
+   ],
+   "extract_status": 200,
+   "extracted": [
+    {
+     "id": "c1",
+     "quote": "RAY Up Over 21% in 24 Hours",
+     "token_mention": "RAY",
+     "contract_address": null,
+     "metric": "price_change_pct",
+     "claimed_value": 21,
+     "qualifier": "at_least",
+     "unit": "percent",
+     "period": "24h",
+     "claim_time": null
+    }
+   ],
+   "extract_error": null,
+   "without_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "RAY Up Over 21% in 24 Hours",
+       "token_mention": "RAY",
+       "contract_address": null,
+       "metric": "price_change_pct",
+       "claimed_value": 21,
+       "qualifier": "at_least",
+       "unit": "percent",
+       "period": "24h",
+       "claim_time": null,
+       "checked_at_time": null,
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": null,
+       "data_sources": [],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "ambiguous_token",
+       "difference": null,
+       "explanation": "No contract address: the token cannot be identified with certainty. Add it in the review step."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   },
+   "with_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "RAY Up Over 21% in 24 Hours",
+       "token_mention": "RAY",
+       "contract_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+       "metric": "price_change_pct",
+       "claimed_value": 21,
+       "qualifier": "at_least",
+       "unit": "percent",
+       "period": "24h",
+       "claim_time": null,
+       "checked_at_time": "2026-12-06T12:44:28.000Z",
+       "coingecko_value_at_publication": 24.77671182565555,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": {
+        "name": "Raydium",
+        "symbol": "ray",
+        "contract_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+        "coingecko_id": "raydium"
+       },
+       "data_sources": [
+        {
+         "endpoint": "/coins/solana/contract/4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+         "queried_at": "2026-12-12T17:45:05.097Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R/pools",
+         "queried_at": "2026-12-12T17:45:05.338Z"
+        },
+        {
+         "endpoint": "/coins/raydium/market_chart/range?vs_currency=usd&from=1796550268&to=1796571868",
+         "queried_at": "2026-12-12T17:45:05.441Z"
+        },
+        {
+         "endpoint": "/coins/raydium/ohlc/range?vs_currency=usd&from=1796550268&to=1796571868&interval=hourly",
+         "queried_at": "2026-12-12T17:45:05.577Z"
+        },
+        {
+         "endpoint": "/coins/solana/contract/4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+         "queried_at": "2026-12-12T17:45:05.097Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R/pools",
+         "queried_at": "2026-12-12T17:45:05.338Z"
+        },
+        {
+         "endpoint": "/coins/raydium/market_chart/range?vs_currency=usd&from=1796463868&to=1796485468",
+         "queried_at": "2026-12-12T17:45:05.702Z"
+        },
+        {
+         "endpoint": "/coins/raydium/ohlc/range?vs_currency=usd&from=1796463868&to=1796485468&interval=hourly",
+         "queried_at": "2026-12-12T17:45:05.860Z"
+        }
+       ],
+       "verdict": "confirmed",
+       "inconclusive_reason": null,
+       "difference": "-3.8 pp",
+       "explanation": "Within the 3 pp tolerance (stated as a minimum, e.g. \"over\")."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   }
+  },
+  {
+   "text": "TRUMP Coin Price Jumps 45% Off Record Low, Clears $1",
+   "source_name": "Coindoo",
+   "url": "https://coindoo.com/trump-coin-price-jumps-45-off-record-low-clears-1/",
+   "published_at": "2026-12-01T16:50:43Z",
+   "contract_address_added_in_review": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+   "token_symbol": "TRUMP",
+   "token_names": [
+    "trump"
+   ],
+   "extract_status": 200,
+   "extracted": [
+    {
+     "id": "c1",
+     "quote": "TRUMP Coin Price Jumps 45%",
+     "token_mention": "TRUMP Coin",
+     "contract_address": null,
+     "metric": "price_change_pct",
+     "claimed_value": 45,
+     "qualifier": "exact",
+     "unit": "percent",
+     "period": null,
+     "claim_time": null
+    },
+    {
+     "id": "c2",
+     "quote": "Clears $1",
+     "token_mention": "TRUMP Coin",
+     "contract_address": null,
+     "metric": "price",
+     "claimed_value": 1,
+     "qualifier": "at_least",
+     "unit": "USD",
+     "period": null,
+     "claim_time": null
+    }
+   ],
+   "extract_error": null,
+   "without_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "TRUMP Coin Price Jumps 45%",
+       "token_mention": "TRUMP Coin",
+       "contract_address": null,
+       "metric": "price_change_pct",
+       "claimed_value": 45,
+       "qualifier": "exact",
+       "unit": "percent",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": null,
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": null,
+       "data_sources": [],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "ambiguous_token",
+       "difference": null,
+       "explanation": "No contract address: the token cannot be identified with certainty. Add it in the review step."
+      },
+      {
+       "id": "c2",
+       "quote": "Clears $1",
+       "token_mention": "TRUMP Coin",
+       "contract_address": null,
+       "metric": "price",
+       "claimed_value": 1,
+       "qualifier": "at_least",
+       "unit": "USD",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": null,
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": null,
+       "data_sources": [],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "ambiguous_token",
+       "difference": null,
+       "explanation": "No contract address: the token cannot be identified with certainty. Add it in the review step."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   },
+   "with_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "TRUMP Coin Price Jumps 45%",
+       "token_mention": "TRUMP Coin",
+       "contract_address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+       "metric": "price_change_pct",
+       "claimed_value": 45,
+       "qualifier": "exact",
+       "unit": "percent",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": "2026-12-01T16:50:43.000Z",
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": {
+        "name": "Official Trump",
+        "symbol": "trump",
+        "contract_address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+        "coingecko_id": "official-trump"
+       },
+       "data_sources": [
+        {
+         "endpoint": "/coins/solana/contract/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+         "queried_at": "2026-12-12T17:45:17.236Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN/pools",
+         "queried_at": "2026-12-12T17:45:17.479Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/market_chart/range?vs_currency=usd&from=1796133043&to=1796154643",
+         "queried_at": "2026-12-12T17:45:17.591Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/ohlc/range?vs_currency=usd&from=1796133043&to=1796154643&interval=hourly",
+         "queried_at": "2026-12-12T17:45:17.707Z"
+        }
+       ],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "missing_period",
+       "difference": null,
+       "explanation": "The text does not state the period of the price change (for example 24h or 7d)."
+      },
+      {
+       "id": "c2",
+       "quote": "Clears $1",
+       "token_mention": "TRUMP Coin",
+       "contract_address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+       "metric": "price",
+       "claimed_value": 1,
+       "qualifier": "at_least",
+       "unit": "USD",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": "2026-12-01T16:50:43.000Z",
+       "coingecko_value_at_publication": 0.9417291005821474,
+       "coingecko_range_at_publication": {
+        "low": 0.858709,
+        "high": 1.097
+       },
+       "coingecko_value_now": 0.737452692880793,
+       "token": {
+        "name": "Official Trump",
+        "symbol": "trump",
+        "contract_address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+        "coingecko_id": "official-trump"
+       },
+       "data_sources": [
+        {
+         "endpoint": "/coins/solana/contract/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+         "queried_at": "2026-12-12T17:45:17.236Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN/pools",
+         "queried_at": "2026-12-12T17:45:17.479Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/market_chart/range?vs_currency=usd&from=1796133043&to=1796154643",
+         "queried_at": "2026-12-12T17:45:17.591Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/ohlc/range?vs_currency=usd&from=1796133043&to=1796154643&interval=hourly",
+         "queried_at": "2026-12-12T17:45:17.707Z"
+        },
+        {
+         "endpoint": "/coins/solana/contract/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+         "queried_at": "2026-12-12T17:45:17.236Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN/pools",
+         "queried_at": "2026-12-12T17:45:17.479Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/market_chart/range?vs_currency=usd&from=1797086717&to=1797108317",
+         "queried_at": "2026-12-12T17:45:17.898Z"
+        }
+       ],
+       "verdict": "confirmed",
+       "inconclusive_reason": null,
+       "difference": "-8.8%",
+       "explanation": "Within the 2% tolerance (stated as a minimum, e.g. \"over\"). CoinGecko range around the claim time: 0.8587 to 1.097."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   }
+  },
+  {
+   "text": "Why Are Trump Coin (TRUMP) and World Liberty Financial (WLFI) Prices Up Over 25% Today?",
+   "source_name": "CoinGape",
+   "url": "https://coingape.com/why-are-trump-coin-trump-and-world-liberty-financial-wlfi-up-25/",
+   "published_at": "2026-12-01T16:25:09Z",
+   "contract_address_added_in_review": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+   "token_symbol": "TRUMP",
+   "token_names": [
+    "trump"
+   ],
+   "extract_status": 200,
+   "extracted": [
+    {
+     "id": "c1",
+     "quote": "Trump Coin (TRUMP) and World Liberty Financial (WLFI) Prices Up Over 25% Today",
+     "token_mention": "Trump Coin (TRUMP)",
+     "contract_address": null,
+     "metric": "price_change_pct",
+     "claimed_value": 25,
+     "qualifier": "at_least",
+     "unit": "percent",
+     "period": "Today",
+     "claim_time": null
+    },
+    {
+     "id": "c2",
+     "quote": "Trump Coin (TRUMP) and World Liberty Financial (WLFI) Prices Up Over 25% Today",
+     "token_mention": "World Liberty Financial (WLFI)",
+     "contract_address": null,
+     "metric": "price_change_pct",
+     "claimed_value": 25,
+     "qualifier": "at_least",
+     "unit": "percent",
+     "period": "Today",
+     "claim_time": null
+    }
+   ],
+   "extract_error": null,
+   "without_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "Trump Coin (TRUMP) and World Liberty Financial (WLFI) Prices Up Over 25% Today",
+       "token_mention": "Trump Coin (TRUMP)",
+       "contract_address": null,
+       "metric": "price_change_pct",
+       "claimed_value": 25,
+       "qualifier": "at_least",
+       "unit": "percent",
+       "period": "Today",
+       "claim_time": null,
+       "checked_at_time": null,
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": null,
+       "data_sources": [],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "ambiguous_token",
+       "difference": null,
+       "explanation": "No contract address: the token cannot be identified with certainty. Add it in the review step."
+      },
+      {
+       "id": "c2",
+       "quote": "Trump Coin (TRUMP) and World Liberty Financial (WLFI) Prices Up Over 25% Today",
+       "token_mention": "World Liberty Financial (WLFI)",
+       "contract_address": null,
+       "metric": "price_change_pct",
+       "claimed_value": 25,
+       "qualifier": "at_least",
+       "unit": "percent",
+       "period": "Today",
+       "claim_time": null,
+       "checked_at_time": null,
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": null,
+       "data_sources": [],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "ambiguous_token",
+       "difference": null,
+       "explanation": "No contract address: the token cannot be identified with certainty. Add it in the review step."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   },
+   "with_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "Trump Coin (TRUMP) and World Liberty Financial (WLFI) Prices Up Over 25% Today",
+       "token_mention": "Trump Coin (TRUMP)",
+       "contract_address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+       "metric": "price_change_pct",
+       "claimed_value": 25,
+       "qualifier": "at_least",
+       "unit": "percent",
+       "period": "Today",
+       "claim_time": null,
+       "checked_at_time": "2026-12-01T16:25:09.000Z",
+       "coingecko_value_at_publication": 48.5825458592281,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": {
+        "name": "Official Trump",
+        "symbol": "trump",
+        "contract_address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+        "coingecko_id": "official-trump"
+       },
+       "data_sources": [
+        {
+         "endpoint": "/coins/solana/contract/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+         "queried_at": "2026-12-12T17:45:17.236Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN/pools",
+         "queried_at": "2026-12-12T17:45:17.479Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/market_chart/range?vs_currency=usd&from=1796131509&to=1796153109",
+         "queried_at": "2026-12-12T17:46:16.705Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/ohlc/range?vs_currency=usd&from=1796131509&to=1796153109&interval=hourly",
+         "queried_at": "2026-12-12T17:46:16.824Z"
+        },
+        {
+         "endpoint": "/coins/solana/contract/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+         "queried_at": "2026-12-12T17:45:17.236Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN/pools",
+         "queried_at": "2026-12-12T17:45:17.479Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/market_chart/range?vs_currency=usd&from=1796045109&to=1796066709",
+         "queried_at": "2026-12-12T17:46:17.102Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/ohlc/range?vs_currency=usd&from=1796045109&to=1796066709&interval=hourly",
+         "queried_at": "2026-12-12T17:46:17.221Z"
+        }
+       ],
+       "verdict": "confirmed",
+       "inconclusive_reason": null,
+       "difference": "-23.6 pp",
+       "explanation": "Within the 3 pp tolerance (stated as a minimum, e.g. \"over\")."
+      },
+      {
+       "id": "c2",
+       "quote": "Trump Coin (TRUMP) and World Liberty Financial (WLFI) Prices Up Over 25% Today",
+       "token_mention": "World Liberty Financial (WLFI)",
+       "contract_address": null,
+       "metric": "price_change_pct",
+       "claimed_value": 25,
+       "qualifier": "at_least",
+       "unit": "percent",
+       "period": "Today",
+       "claim_time": null,
+       "checked_at_time": null,
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": null,
+       "data_sources": [],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "ambiguous_token",
+       "difference": null,
+       "explanation": "No contract address: the token cannot be identified with certainty. Add it in the review step."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   }
+  },
+  {
+   "text": "Official Trump Memecoin Jumps 40%, Outpacing Bitcoin",
+   "source_name": "The Defiant",
+   "url": "https://thedefiant.io/news/markets/official-trump-memecoin-jumps-40-outpacing-bitcoin",
+   "published_at": "2026-12-01T15:43:16Z",
+   "contract_address_added_in_review": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+   "token_symbol": "TRUMP",
+   "token_names": [
+    "trump"
+   ],
+   "extract_status": 200,
+   "extracted": [
+    {
+     "id": "c1",
+     "quote": "Official Trump Memecoin Jumps 40%",
+     "token_mention": "Official Trump Memecoin",
+     "contract_address": null,
+     "metric": "price_change_pct",
+     "claimed_value": 40,
+     "qualifier": "exact",
+     "unit": "percent",
+     "period": null,
+     "claim_time": null
+    }
+   ],
+   "extract_error": null,
+   "without_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "Official Trump Memecoin Jumps 40%",
+       "token_mention": "Official Trump Memecoin",
+       "contract_address": null,
+       "metric": "price_change_pct",
+       "claimed_value": 40,
+       "qualifier": "exact",
+       "unit": "percent",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": null,
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": null,
+       "data_sources": [],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "ambiguous_token",
+       "difference": null,
+       "explanation": "No contract address: the token cannot be identified with certainty. Add it in the review step."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   },
+   "with_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "Official Trump Memecoin Jumps 40%",
+       "token_mention": "Official Trump Memecoin",
+       "contract_address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+       "metric": "price_change_pct",
+       "claimed_value": 40,
+       "qualifier": "exact",
+       "unit": "percent",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": "2026-12-01T15:43:16.000Z",
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": {
+        "name": "Official Trump",
+        "symbol": "trump",
+        "contract_address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+        "coingecko_id": "official-trump"
+       },
+       "data_sources": [
+        {
+         "endpoint": "/coins/solana/contract/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+         "queried_at": "2026-12-12T17:45:17.236Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN/pools",
+         "queried_at": "2026-12-12T17:45:17.479Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/market_chart/range?vs_currency=usd&from=1796128996&to=1796150596",
+         "queried_at": "2026-12-12T17:46:51.112Z"
+        },
+        {
+         "endpoint": "/coins/official-trump/ohlc/range?vs_currency=usd&from=1796128996&to=1796150596&interval=hourly",
+         "queried_at": "2026-12-12T17:46:51.222Z"
+        }
+       ],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "missing_period",
+       "difference": null,
+       "explanation": "The text does not state the period of the price change (for example 24h or 7d)."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   }
+  },
+  {
+   "text": "PYTH Price Lost 67% as Pyth Revenue Grew 13-Fold",
+   "source_name": "Crypto News Flash",
+   "url": "https://www.crypto-news-flash.com/pyth-price-lost-revenue-grew-13/?utm_source=rss&utm_medium=rss&utm_campaign=pyth-price-lost-revenue-grew-13",
+   "published_at": "2026-12-10T16:07:00Z",
+   "contract_address_added_in_review": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+   "token_symbol": "PYTH",
+   "token_names": [
+    "pyth"
+   ],
+   "extract_status": 502,
+   "extracted": [],
+   "extract_error": "Language model returned HTTP 503. {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n    \"status\": \"UNAVAILABLE\"\n  }\n}\n",
+   "without_address": null,
+   "with_address": null
+  },
+  {
+   "text": "Pyth Network Becomes Approved NYSE BQT Data Distributor as PYTH Token Gains Nearly 5%",
+   "source_name": "BSC News",
+   "url": "https://bsc.news/news/pyth-network-nyse-bqt-data-distributor?utm_source=coingecko&utm_medium=feed",
+   "published_at": "2026-11-13T10:39:44Z",
+   "contract_address_added_in_review": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+   "token_symbol": "PYTH",
+   "token_names": [
+    "pyth"
+   ],
+   "extract_status": 200,
+   "extracted": [
+    {
+     "id": "c1",
+     "quote": "PYTH Token Gains Nearly 5%",
+     "token_mention": "PYTH",
+     "contract_address": null,
+     "metric": "price_change_pct",
+     "claimed_value": 5,
+     "qualifier": "approximate",
+     "unit": "percent",
+     "period": null,
+     "claim_time": null
+    }
+   ],
+   "extract_error": null,
+   "without_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "PYTH Token Gains Nearly 5%",
+       "token_mention": "PYTH",
+       "contract_address": null,
+       "metric": "price_change_pct",
+       "claimed_value": 5,
+       "qualifier": "approximate",
+       "unit": "percent",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": null,
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": null,
+       "data_sources": [],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "ambiguous_token",
+       "difference": null,
+       "explanation": "No contract address: the token cannot be identified with certainty. Add it in the review step."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   },
+   "with_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "PYTH Token Gains Nearly 5%",
+       "token_mention": "PYTH",
+       "contract_address": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+       "metric": "price_change_pct",
+       "claimed_value": 5,
+       "qualifier": "approximate",
+       "unit": "percent",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": "2026-11-13T10:39:44.000Z",
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": {
+        "name": "Pyth Network",
+        "symbol": "pyth",
+        "contract_address": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+        "coingecko_id": "pyth-network"
+       },
+       "data_sources": [
+        {
+         "endpoint": "/coins/solana/contract/HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+         "queried_at": "2026-12-12T17:47:12.058Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3/pools",
+         "queried_at": "2026-12-12T17:47:12.294Z"
+        },
+        {
+         "endpoint": "/coins/pyth-network/market_chart/range?vs_currency=usd&from=1794555584&to=1794577184",
+         "queried_at": "2026-12-12T17:47:12.430Z"
+        },
+        {
+         "endpoint": "/coins/pyth-network/ohlc/range?vs_currency=usd&from=1794555584&to=1794577184&interval=hourly",
+         "queried_at": "2026-12-12T17:47:12.569Z"
+        }
+       ],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "missing_period",
+       "difference": null,
+       "explanation": "The text does not state the period of the price change (for example 24h or 7d)."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   }
+  },
+  {
+   "text": "RAY Price Climbs 20% Off Its Low as Stocks Overtake Memes",
+   "source_name": "Crypto News Flash",
+   "url": "https://www.crypto-news-flash.com/ray-price-climbs-20-off-its-low-as-stocks-overtake-memes/",
+   "published_at": "2026-11-05T09:00:27Z",
+   "contract_address_added_in_review": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+   "token_symbol": "RAY",
+   "token_names": [
+    "ray",
+    "raydium"
+   ],
+   "extract_status": 200,
+   "extracted": [
+    {
+     "id": "c1",
+     "quote": "RAY Price Climbs 20%",
+     "token_mention": "RAY",
+     "contract_address": null,
+     "metric": "price_change_pct",
+     "claimed_value": 20,
+     "qualifier": "exact",
+     "unit": "percent",
+     "period": null,
+     "claim_time": null
+    }
+   ],
+   "extract_error": null,
+   "without_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "RAY Price Climbs 20%",
+       "token_mention": "RAY",
+       "contract_address": null,
+       "metric": "price_change_pct",
+       "claimed_value": 20,
+       "qualifier": "exact",
+       "unit": "percent",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": null,
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": null,
+       "data_sources": [],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "ambiguous_token",
+       "difference": null,
+       "explanation": "No contract address: the token cannot be identified with certainty. Add it in the review step."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   },
+   "with_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "RAY Price Climbs 20%",
+       "token_mention": "RAY",
+       "contract_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+       "metric": "price_change_pct",
+       "claimed_value": 20,
+       "qualifier": "exact",
+       "unit": "percent",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": "2026-11-05T09:00:27.000Z",
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": {
+        "name": "Raydium",
+        "symbol": "ray",
+        "contract_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+        "coingecko_id": "raydium"
+       },
+       "data_sources": [
+        {
+         "endpoint": "/coins/solana/contract/4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+         "queried_at": "2026-12-12T17:45:05.097Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R/pools",
+         "queried_at": "2026-12-12T17:45:05.338Z"
+        },
+        {
+         "endpoint": "/coins/raydium/market_chart/range?vs_currency=usd&from=1793858427&to=1793880027",
+         "queried_at": "2026-12-12T17:47:30.814Z"
+        },
+        {
+         "endpoint": "/coins/raydium/ohlc/range?vs_currency=usd&from=1793858427&to=1793880027&interval=hourly",
+         "queried_at": "2026-12-12T17:47:30.918Z"
+        }
+       ],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "missing_period",
+       "difference": null,
+       "explanation": "The text does not state the period of the price change (for example 24h or 7d)."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   }
+  },
+  {
+   "text": "RAY Price Slides 23% While Raydium Pockets Its Best Fees in a Year",
+   "source_name": "Crypto News Flash",
+   "url": "https://www.crypto-news-flash.com/ray-price-raydium-fees/",
+   "published_at": "2026-10-17T15:00:27Z",
+   "contract_address_added_in_review": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+   "token_symbol": "RAY",
+   "token_names": [
+    "ray",
+    "raydium"
+   ],
+   "extract_status": 200,
+   "extracted": [
+    {
+     "id": "c1",
+     "quote": "RAY Price Slides 23%",
+     "token_mention": "RAY",
+     "contract_address": null,
+     "metric": "price_change_pct",
+     "claimed_value": -23,
+     "qualifier": "exact",
+     "unit": "percent",
+     "period": null,
+     "claim_time": null
+    }
+   ],
+   "extract_error": null,
+   "without_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "RAY Price Slides 23%",
+       "token_mention": "RAY",
+       "contract_address": null,
+       "metric": "price_change_pct",
+       "claimed_value": -23,
+       "qualifier": "exact",
+       "unit": "percent",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": null,
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": null,
+       "data_sources": [],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "ambiguous_token",
+       "difference": null,
+       "explanation": "No contract address: the token cannot be identified with certainty. Add it in the review step."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   },
+   "with_address": {
+    "status": 200,
+    "json": {
+     "results": [
+      {
+       "id": "c1",
+       "quote": "RAY Price Slides 23%",
+       "token_mention": "RAY",
+       "contract_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+       "metric": "price_change_pct",
+       "claimed_value": -23,
+       "qualifier": "exact",
+       "unit": "percent",
+       "period": null,
+       "claim_time": null,
+       "checked_at_time": "2026-10-17T15:00:27.000Z",
+       "coingecko_value_at_publication": null,
+       "coingecko_range_at_publication": null,
+       "coingecko_value_now": null,
+       "token": {
+        "name": "Raydium",
+        "symbol": "ray",
+        "contract_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+        "coingecko_id": "raydium"
+       },
+       "data_sources": [
+        {
+         "endpoint": "/coins/solana/contract/4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+         "queried_at": "2026-12-12T17:45:05.097Z"
+        },
+        {
+         "endpoint": "/onchain/networks/solana/tokens/4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R/pools",
+         "queried_at": "2026-12-12T17:45:05.338Z"
+        },
+        {
+         "endpoint": "/coins/raydium/market_chart/range?vs_currency=usd&from=1792238427&to=1792260027",
+         "queried_at": "2026-12-12T17:48:04.113Z"
+        },
+        {
+         "endpoint": "/coins/raydium/ohlc/range?vs_currency=usd&from=1792238427&to=1792260027&interval=hourly",
+         "queried_at": "2026-12-12T17:48:04.231Z"
+        }
+       ],
+       "verdict": "inconclusive",
+       "inconclusive_reason": "missing_period",
+       "difference": null,
+       "explanation": "The text does not state the period of the price change (for example 24h or 7d)."
+      }
+     ],
+     "rejected": [],
+     "disclaimer": "Not investment advice. This report verifies factual claims against market data only.",
+     "attribution": "Data provided by CoinGecko"
+    }
+   }
+  }
+ ]
+}

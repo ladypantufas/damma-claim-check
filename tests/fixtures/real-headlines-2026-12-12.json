@@ -1,0 +1,108 @@
+{
+  "note": "Real headlines from the CoinGecko /news endpoint, fetched 2026-12-12. Only the headline is used (the endpoint gives no article body). contract_address_added_in_review comes from CoinGecko /coins/{id} platforms.solana and simulates the person adding the address in the review step. token_symbol/token_names (from CoinGecko) say which extracted claims the address belongs to; claims about other tokens (e.g. WLFI) get no address.",
+  "cases": [
+    {
+      "text": "Jito's JTO Falls 46% in 28 Days, Lagging BTC and ETH",
+      "source_name": "The Defiant",
+      "url": "https://thedefiant.io/news/markets/jito-s-jto-falls-46-in-28-days-lagging-btc-and-eth",
+      "published_at": "2026-11-19T17:29:54Z",
+      "contract_address_added_in_review": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "token_symbol": "JTO",
+      "token_names": [
+        "jto",
+        "jito"
+      ]
+    },
+    {
+      "text": "DeFi and AI Tokens Rally Broadly, RAY Up Over 21% in 24 Hours",
+      "source_name": "PANews (EN)",
+      "url": "https://www.panewslab.com/en/articles/01a24b62-62f3-75a2-b017-3a82e3d46c53",
+      "published_at": "2026-12-06T12:44:28Z",
+      "contract_address_added_in_review": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+      "token_symbol": "RAY",
+      "token_names": [
+        "ray",
+        "raydium"
+      ]
+    },
+    {
+      "text": "TRUMP Coin Price Jumps 45% Off Record Low, Clears $1",
+      "source_name": "Coindoo",
+      "url": "https://coindoo.com/trump-coin-price-jumps-45-off-record-low-clears-1/",
+      "published_at": "2026-12-01T16:50:43Z",
+      "contract_address_added_in_review": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "token_symbol": "TRUMP",
+      "token_names": [
+        "trump"
+      ]
+    },
+    {
+      "text": "Why Are Trump Coin (TRUMP) and World Liberty Financial (WLFI) Prices Up Over 25% Today?",
+      "source_name": "CoinGape",
+      "url": "https://coingape.com/why-are-trump-coin-trump-and-world-liberty-financial-wlfi-up-25/",
+      "published_at": "2026-12-01T16:25:09Z",
+      "contract_address_added_in_review": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "token_symbol": "TRUMP",
+      "token_names": [
+        "trump"
+      ]
+    },
+    {
+      "text": "Official Trump Memecoin Jumps 40%, Outpacing Bitcoin",
+      "source_name": "The Defiant",
+      "url": "https://thedefiant.io/news/markets/official-trump-memecoin-jumps-40-outpacing-bitcoin",
+      "published_at": "2026-12-01T15:43:16Z",
+      "contract_address_added_in_review": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "token_symbol": "TRUMP",
+      "token_names": [
+        "trump"
+      ]
+    },
+    {
+      "text": "PYTH Price Lost 67% as Pyth Revenue Grew 13-Fold",
+      "source_name": "Crypto News Flash",
+      "url": "https://www.crypto-news-flash.com/pyth-price-lost-revenue-grew-13/?utm_source=rss&utm_medium=rss&utm_campaign=pyth-price-lost-revenue-grew-13",
+      "published_at": "2026-12-10T16:07:00Z",
+      "contract_address_added_in_review": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+      "token_symbol": "PYTH",
+      "token_names": [
+        "pyth"
+      ]
+    },
+    {
+      "text": "Pyth Network Becomes Approved NYSE BQT Data Distributor as PYTH Token Gains Nearly 5%",
+      "source_name": "BSC News",
+      "url": "https://bsc.news/news/pyth-network-nyse-bqt-data-distributor?utm_source=coingecko&utm_medium=feed",
+      "published_at": "2026-11-13T10:39:44Z",
+      "contract_address_added_in_review": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+      "token_symbol": "PYTH",
+      "token_names": [
+        "pyth"
+      ]
+    },
+    {
+      "text": "RAY Price Climbs 20% Off Its Low as Stocks Overtake Memes",
+      "source_name": "Crypto News Flash",
+      "url": "https://www.crypto-news-flash.com/ray-price-climbs-20-off-its-low-as-stocks-overtake-memes/",
+      "published_at": "2026-11-05T09:00:27Z",
+      "contract_address_added_in_review": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+      "token_symbol": "RAY",
+      "token_names": [
+        "ray",
+        "raydium"
+      ]
+    },
+    {
+      "text": "RAY Price Slides 23% While Raydium Pockets Its Best Fees in a Year",
+      "source_name": "Crypto News Flash",
+      "url": "https://www.crypto-news-flash.com/ray-price-raydium-fees/",
+      "published_at": "2026-10-17T15:00:27Z",
+      "contract_address_added_in_review": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+      "token_symbol": "RAY",
+      "token_names": [
+        "ray",
+        "raydium"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "_note": "SYNTHETIC test inputs written by the team to test claim extraction only. They are not real posts and are never shown as news. Expected output written before running the model.",
+  "cases": [
+    {
+      "id": "en-01-price-change",
+      "lang": "en",
+      "text": "$JUP pumped 35% in the last 24h and is now trading at $0.82. Massive move.",
+      "expected": [
+        { "metric": "price_change_pct", "claimed_value": 35, "period": "24h" },
+        { "metric": "price", "claimed_value": 0.82 }
+      ]
+    },
+    {
+      "id": "pt-02-preco-e-queda",
+      "lang": "pt",
+      "text": "O BONK caiu 18% hoje e está cotado a US$ 0,000021. Quem comprou no topo está sofrendo.",
+      "expected": [
+        { "metric": "price_change_pct", "claimed_value": -18 },
+        { "metric": "price", "claimed_value": 0.000021 }
+      ]
+    },
+    {
+      "id": "en-03-market-cap-abbrev",
+      "lang": "en",
+      "text": "Jupiter just crossed a $1.2B market cap. Daily volume hit $150M.",
+      "expected": [
+        { "metric": "market_cap", "claimed_value": 1200000000 },
+        { "metric": "volume_24h", "claimed_value": 150000000 }
+      ]
+    },
+    {
+      "id": "pt-04-bilhoes",
+      "lang": "pt",
+      "text": "Raydium chegou a 2,5 bilhões de dólares de valor de mercado, com volume de US$ 300 milhões em 24h.",
+      "expected": [
+        { "metric": "market_cap", "claimed_value": 2500000000 },
+        { "metric": "volume_24h", "claimed_value": 300000000, "period": "24h" }
+      ]
+    },
+    {
+      "id": "en-05-liquidity-contract",
+      "lang": "en",
+      "text": "New gem JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN has $50k liquidity in the main pool. Do your own research.",
+      "expected": [
+        { "metric": "pool_liquidity", "claimed_value": 50000, "contract_address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN" }
+      ]
+    },
+    {
+      "id": "en-06-prediction-only",
+      "lang": "en",
+      "text": "WIF will go 10x before Christmas. Price target $25. Not financial advice.",
+      "expected": []
+    },
+    {
+      "id": "pt-07-sem-numeros",
+      "lang": "pt",
+      "text": "A comunidade da Solana está muito animada com as novidades do ecossistema nesta semana.",
+      "expected": []
+    },
+    {
+      "id": "en-08-mixed-fact-and-prediction",
+      "lang": "en",
+      "text": "PYTH is up 12% this week and I think it could double soon.",
+      "expected": [
+        { "metric": "price_change_pct", "claimed_value": 12, "period": "7d" }
+      ]
+    },
+    {
+      "id": "pt-09-reais-ignorados",
+      "lang": "pt",
+      "text": "O SOL está valendo R$ 800 e subiu 5% nas últimas 24 horas.",
+      "expected": [
+        { "metric": "price_change_pct", "claimed_value": 5, "period": "24h" }
+      ]
+    },
+    {
+      "id": "en-10-two-tokens",
+      "lang": "en",
+      "text": "BONK volume reached $90 million today while JTO dropped 7%.",
+      "expected": [
+        { "metric": "volume_24h", "claimed_value": 90000000 },
+        { "metric": "price_change_pct", "claimed_value": -7 }
+      ]
+    }
+  ]
+}

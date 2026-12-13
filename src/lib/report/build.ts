@@ -1,0 +1,251 @@
+// Step 6 of the DAMMA method: the report. It records steps 1 to 5 in order,
+// what could not be checked and why, which model and data were used and when.
+// The hash is computed over the canonical JSON of `report` (canonical.ts).
+
+import { randomUUID } from "node:crypto";
+import type { Extraction } from "../claims/gemini";
+import { reviewChanges } from "../claims/review";
+import type { Claim, NotCheckable } from "../claims/schema";
+import { checkClaim, levelContext, type CheckedClaim, type Verdict } from "../check/engine";
+import { CONCLUDES_MAX_GAP_SECONDS, MAX_GAP_SECONDS, PRICE_LEVEL_TOUCH_TOLERANCE, PRICE_LEVEL_WINDOW_SECONDS, TOLERANCES } from "../check/tolerances";
+import type { ProvenanceResult } from "../provenance";
+import { canonicalJson, sha256Hex } from "./canonical";
+import { journalisticBlock, type JournalisticBlock } from "../journalistic/block";
+import { blocksLabel, defaultBlocks, planBlocks, reputationalBlock, synthesis, type BlockConfig, type BlockName, type BlockPlan, type ReputationalBlock } from "./blocks";
+import { outletOf } from "./store";
+import { trackRecord, type TrackRecord } from "./track-record";
+import { checkBrClaims, findBrClaims, type BrCheckedClaim } from "../market-br/check";
+
+export const REPORT_VERSION = "damma-claimcheck-v1";
+export const DISCLAIMER = "Not investment advice. This report verifies factual claims against market data only.";
+export const ATTRIBUTION = "Data provided by CoinGecko (https://www.coingecko.com)";
+
+export interface ReportInput {
+  text: string;
+  author_handle: string | null;
+  published_at: string | null;
+  article_url: string | null;
+  /** Optional: switch thematic blocks off for this analysis (see blocks.ts). */
+  blocks?: BlockConfig;
+}
+
+export interface StoredReport {
+  report: ReturnType<typeof assemble>;
+  sha256: string;
+}
+
+const pct = (x: number) => `${Number((x * 100).toPrecision(3))}%`;
+
+function methodText(): string {
+  const tol = Object.entries(TOLERANCES)
+    .map(([m, t]) => `${m} ${t.kind === "points" ? `${t.value} percentage points` : pct(t.value)}`)
+    .join(", ");
+  return [
+    "Step 1: two language models list the numeric market claims in the text at the same time; a claim found by both is stronger, a claim found by one only is marked for review; every quote must be found in the text, and the person reviews the claims.",
+    "Step 2: the pasted text is compared with the linked page (sentences and numbers); a separate model call flags sentences that may come from another context; conclusions stated as fact without supporting data are flagged.",
+    "Step 3: statements attributed to people or organizations are listed with the name and role as written; a speaker who is a partner, founder, executive or spokesperson of a company in the text, or the company itself, is marked as an interested source. The author handle is compared with the official X/Twitter account CoinGecko lists for the token; links are classified as primary or secondary; conflict-of-interest statements are found with a fixed phrase list; the article byline is compared with the page metadata.",
+    "Step 4: the thematic blocks run together and complement each other. The journalistic block always runs: it lists up to 5 general factual statements and the source the text gives for each (published fact-checks, evidence and verdict are not run in this version). The News block runs when the text has crypto market numbers or a Solana token. The Brazilian market block runs when the text has B3 stock, Ibovespa or Selic numbers: found by fixed rules (no language model) and checked against brapi.dev daily closes and the Banco Central SGS Selic target; a weekly change is read as the publication week. The reputational block counts earlier reports from the same outlet or author in this database; it is not a rating. Each block can be switched off per analysis.",
+    `Step 4 (News block rules): tolerances ${tol}. Volume outside tolerance is reported as a difference, not an error. Derivatives, chart levels, opinions and predictions are not checked. A past price move is compared with the hourly range of the ${PRICE_LEVEL_WINDOW_SECONDS / 3600} hours before publication.`,
+    `Step 5: values are taken from CoinGecko at the publication time. Data more than ${MAX_GAP_SECONDS.price / 3600} hours away is inconclusive. A result "concludes" only with a single data point within ${CONCLUDES_MAX_GAP_SECONDS / 60} minutes; otherwise it "indicates".`,
+  ].join(" ");
+}
+
+const LIMITATIONS = [
+  "Author identity and source content were not independently verified in this version.",
+  "Statements attributed to people are recorded as said; whether they are true, and whether the names and roles are correct, is not checked.",
+  "AI-generated or AI-altered content is not detected in this version.",
+  "Earlier versions of the text and copies (plagiarism) are not searched in this version.",
+  `Tolerances, the ${PRICE_LEVEL_WINDOW_SECONDS / 3600}-hour window and the ${pct(PRICE_LEVEL_TOUCH_TOLERANCE)} touch tolerance are estimates, to be calibrated with a real test base.`,
+  "Reported trading volume can include wash trading (Cong et al., 2023, Crypto Wash Trading, Management Science).",
+  "Only Solana tokens identified by contract address and claims in US dollars are checked.",
+];
+
+function assemble(
+  id: string,
+  createdAt: string,
+  input: ReportInput,
+  extraction: Extraction,
+  reviewed: Claim[],
+  provenance: ProvenanceResult,
+  checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean; found_by_models: string[] })[],
+  notCheckable: (NotCheckable & { level_context: unknown })[],
+  check: { started_at: string; finished_at: string },
+  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null },
+) {
+  const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
+  const br = step4.brMarket ?? [];
+  const brCount = (v: BrCheckedClaim["verdict"]) => br.filter((c) => c.verdict === v).length;
+  const { integrity, authorship } = provenance;
+  return {
+    report_version: REPORT_VERSION,
+    report_id: id,
+    created_at: createdAt,
+    input,
+    // Totals over every block that checks numbers against data (News and Brazilian market), approved 12/12/2026.
+    summary: {
+      claims_checked: checked.length + br.length,
+      confirmed: count("confirmed") + brCount("confirmed"),
+      overstated: count("overstated"),
+      inaccurate: count("inaccurate") + brCount("inaccurate"),
+      differs_from_coingecko: count("differs_from_coingecko"),
+      differs_from_cited_source: brCount("differs_from_cited_source"),
+      inconclusive: count("inconclusive") + brCount("inconclusive"),
+      by_block: {
+        news: { checked: checked.length, confirmed: count("confirmed"), overstated: count("overstated"), inaccurate: count("inaccurate"), differs_from_coingecko: count("differs_from_coingecko"), inconclusive: count("inconclusive") },
+        br_market: step4.brMarket
+          ? { checked: br.length, confirmed: brCount("confirmed"), inaccurate: brCount("inaccurate"), differs_from_cited_source: brCount("differs_from_cited_source"), inconclusive: brCount("inconclusive") }
+          : null,
+      },
+      not_checkable: notCheckable.length,
+      flags: (extraction.context_flags ?? []).filter((f) => f.reason === "unsupported_conclusion").length + integrity.out_of_context.flags.length,
+    },
+    steps: {
+      step1_extraction: {
+        model: extraction.model,
+        prompt_version: extraction.prompt_version ?? null,
+        extracted_at: extraction.extracted_at,
+        fallback_reason: extraction.fallback_reason ?? null,
+        claims_found_by_model: extraction.claims.length,
+        claims_after_review: reviewed.length,
+        claims_edited_in_review: checked.filter((c) => c.edited_in_review).length,
+        contract_addresses_added_in_review: checked.filter((c) => c.address_added_in_review).length,
+        cross_check: {
+          found_by_both_models: checked.filter((c) => c.found_by_models.length >= 2).length,
+          found_by_one_model: checked.filter((c) => c.found_by_models.length === 1).length,
+        },
+        discarded_by_validation: extraction.rejected.length,
+      },
+      step2_alterations: {
+        alteration: integrity.alteration,
+        out_of_context: integrity.out_of_context,
+        unsupported_conclusions: (extraction.context_flags ?? []).filter((f) => f.reason === "unsupported_conclusion"),
+        earlier_sources: integrity.earlier_sources,
+        ai_generation: integrity.ai_generation,
+      },
+      step3_sources_and_authors: {
+        author: authorship.author,
+        sources: authorship.sources,
+        conflict_of_interest: authorship.conflict_of_interest,
+        byline: authorship.byline,
+        people_and_organizations_quoted: authorship.statements,
+        tokens: provenance.tokens,
+        token_errors: provenance.token_errors,
+      },
+      step4_blocks: {
+        plan: step4.plan,
+        run: blocksLabel(step4.plan),
+        synthesis: synthesis(step4.plan, {
+          news: { checked: checked.length, confirmed: count("confirmed"), not_confirmed: checked.length - count("confirmed") },
+          br_market: step4.brMarket
+            ? { checked: br.length, confirmed: brCount("confirmed"), inaccurate: brCount("inaccurate"), differs: brCount("differs_from_cited_source") }
+            : undefined,
+          journalistic: step4.journalistic ? { facts: step4.journalistic.facts.length, with_source: step4.journalistic.facts.filter((f) => f.source_in_text).length } : undefined,
+          reputational: step4.reputational ? { earlier_reports: step4.reputational.records.reduce((a, t) => a + t.earlier_reports, 0) } : undefined,
+        }),
+      },
+      step4_br_market_block: step4.brMarket ? { claims: step4.brMarket, data_sources: ["brapi.dev", "Banco Central do Brasil, SGS (ODbL)"] } : null,
+      step4_journalistic_block: step4.journalistic,
+      step4_reputational_block: step4.reputational,
+      step4_news_block: {
+        tolerances: TOLERANCES,
+        price_level_window_seconds: PRICE_LEVEL_WINDOW_SECONDS,
+        price_level_touch_tolerance: PRICE_LEVEL_TOUCH_TOLERANCE,
+        not_checkable: notCheckable,
+      },
+      step5_cross_check: { started_at: check.started_at, finished_at: check.finished_at, claims: checked },
+    },
+    executor: {
+      extraction: { model: extraction.model, prompt_version: extraction.prompt_version ?? null, at: extraction.extracted_at },
+      out_of_context: { model: integrity.out_of_context.model, at: provenance.started_at },
+      provenance: { started_at: provenance.started_at, finished_at: provenance.finished_at },
+      cross_check: check,
+    },
+    data_sources: [...provenance.data_sources, ...checked.flatMap((c) => c.data_sources)],
+    method: methodText(),
+    limitations: LIMITATIONS,
+    disclaimer: DISCLAIMER,
+    attribution: ATTRIBUTION,
+  };
+}
+
+interface Deps {
+  check?: typeof checkClaim;
+  level?: typeof levelContext;
+  now?: () => Date;
+  id?: () => string;
+  history?: (kind: "outlet" | "author", value: string, excludeReportId: string) => Promise<TrackRecord>;
+  brCheck?: typeof checkBrClaims;
+}
+
+/** Steps 4 and 5 for the reviewed claims, then the report. Steps 1 to 3 come in as results. */
+export async function buildReport(
+  input: ReportInput,
+  extraction: Extraction,
+  reviewed: Claim[],
+  provenance: ProvenanceResult,
+  deps: Deps = {},
+): Promise<StoredReport> {
+  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims } = deps;
+  const brClaims = findBrClaims(input.text);
+  const reportId = id();
+  const outlet = outletOf(input.article_url);
+  const plan = planBlocks(input.blocks ?? defaultBlocks(), {
+    marketClaims: reviewed.length,
+    tokens: provenance.tokens.length,
+    outlet,
+    author: input.author_handle,
+    brClaims: brClaims.length,
+  });
+  const started_at = now().toISOString();
+  const checked = [];
+  for (const c of plan.news.run ? reviewed : []) {
+    const r = reviewChanges(c, extraction.claims);
+    checked.push({ ...(await check(c, input.published_at)), edited_in_review: r.edited, address_added_in_review: r.address_added, found_by_models: r.found_by });
+  }
+
+  const addressFor = (mention: string | null) => {
+    const m = (mention ?? "").toUpperCase().replace(/^\$/, "");
+    if (!m) return null;
+    const hit = provenance.tokens.find((t) => t.symbol?.toUpperCase() === m || t.name?.toUpperCase() === m || t.contract_address === mention);
+    return hit?.contract_address ?? reviewed.find((c) => (c.token_mention ?? "").toUpperCase().replace(/^\$/, "") === m)?.contract_address ?? null;
+  };
+  // Opinions from the statements call (any subject) join the extraction's list, without duplicates.
+  const merged: NotCheckable[] = [...(extraction.not_checkable ?? [])];
+  for (const q of provenance.authorship.statements?.opinions ?? []) {
+    if (!merged.some((n) => n.quote === q || n.quote.includes(q) || q.includes(n.quote))) merged.push({ quote: q, reason: "opinion_or_prediction" });
+  }
+  const notCheckable = [];
+  for (const n of merged) {
+    let ctx = null;
+    if (n.reason === "price_level_analysis" && n.level) {
+      try {
+        ctx = await level(n, n.level.contract_address ?? addressFor(n.level.token_mention), input.published_at);
+      } catch {
+        ctx = null; // context only: a failure never blocks the report
+      }
+    }
+    notCheckable.push({ ...n, level_context: ctx });
+  }
+  // Journalistic block: general facts that are not already market claims of the News block.
+  const st = provenance.authorship.statements;
+  const marketQuotes = [...(plan.news.run ? reviewed.map((c) => c.quote) : []), ...(plan.br_market.run ? brClaims.map((c) => c.quote) : [])];
+  const facts = (st?.facts ?? []).filter((f) => !marketQuotes.some((q) => f.quote.includes(q) || q.includes(f.quote)));
+  const journalistic = plan.journalistic.run ? journalisticBlock(facts, st?.attributed ?? [], provenance.authorship.sources) : null;
+  // Reputational block: snapshot of the counters now; a database failure never blocks the report.
+  let reputational: ReputationalBlock | null = null;
+  if (plan.reputational.run) {
+    const records: TrackRecord[] = [];
+    try {
+      if (outlet) records.push(await history("outlet", outlet, reportId));
+      if (input.author_handle) records.push(await history("author", input.author_handle, reportId));
+    } catch {
+      plan.reputational = { run: false, reason: "the database could not be read" };
+    }
+    if (plan.reputational.run) reputational = reputationalBlock(records, now().toISOString());
+  }
+  // Brazilian market block: B3 stocks, Ibovespa and Selic (rule-based, no language model).
+  const brMarket = plan.br_market.run ? await brCheck(brClaims, input.published_at) : null;
+  const finished_at = now().toISOString();
+  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket });
+  return { report, sha256: sha256Hex(canonicalJson(report)) };
+}

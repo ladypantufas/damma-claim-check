@@ -40,3 +40,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+/test-results
+
+# local cache of language model results
+/.cache/
+
+# local analyses database (SQLite)
+/.data/
