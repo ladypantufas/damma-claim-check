@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import type { Extraction } from "../claims/gemini";
 import { reviewChanges } from "../claims/review";
 import type { Claim, NotCheckable } from "../claims/schema";
+import { predictionContext } from "../check/prediction";
+import type { DataSource } from "../coingecko/market";
 import { checkClaim, levelContext, type CheckedClaim, type Verdict } from "../check/engine";
 import { CONCLUDES_MAX_GAP_SECONDS, MAX_GAP_SECONDS, PRICE_LEVEL_TOUCH_TOLERANCE, PRICE_LEVEL_WINDOW_SECONDS, TOLERANCES } from "../check/tolerances";
 import type { ProvenanceResult } from "../provenance";
@@ -81,7 +83,7 @@ function methodText(): string {
     "Step 2: the pasted text is compared with the linked page (sentences and numbers); a separate model call flags sentences that may come from another context; conclusions stated as fact without supporting data are flagged.",
     "Step 3: statements attributed to people or organizations are listed with the name and role as written; a speaker who is a partner, founder, executive or spokesperson of a company in the text, or the company itself, is marked as an interested source. The author handle is compared with the official X/Twitter account CoinGecko lists for the token; links are classified as primary or secondary; conflict-of-interest statements are found with a fixed phrase list; the article byline is compared with the page metadata.",
     "Step 4: the thematic blocks run together and complement each other. The journalistic block always runs: it lists up to 5 general factual statements and the source the text gives for each (published fact-checks, evidence and verdict are not run in this version). The News block runs when the text has crypto market numbers or a Solana token. The Brazilian market block runs when the text has B3 stock, Ibovespa or Selic numbers: found by fixed rules (no language model) and checked against brapi.dev daily closes and the Banco Central SGS Selic target; a weekly change is read as the publication week. The reputational block counts earlier reports from the same outlet or author in this database; it is not a rating. Each block can be switched off per analysis.",
-    `Step 4 (News block rules): tolerances ${tol}. Volume outside tolerance is reported as a difference, not an error. Derivatives, chart levels, opinions and predictions are not checked. A past price move is compared with the hourly range of the ${PRICE_LEVEL_WINDOW_SECONDS / 3600} hours before publication.`,
+    `Step 4 (News block rules): tolerances ${tol}. Volume outside tolerance is reported as a difference, not an error. Derivatives, chart levels, opinions and predictions are not checked; a prediction about a token gets the token's CoinGecko price when the report was made, and whether the text cites a source. A past price move is compared with the hourly range of the ${PRICE_LEVEL_WINDOW_SECONDS / 3600} hours before publication.`,
     `Step 5: values are taken from CoinGecko at the publication time. Data more than ${MAX_GAP_SECONDS.price / 3600} hours away is inconclusive. A result "concludes" only with a single data point within ${CONCLUDES_MAX_GAP_SECONDS / 60} minutes; otherwise it "indicates".`,
   ].join(" ");
 }
@@ -206,7 +208,7 @@ function assemble(
       provenance: { started_at: provenance.started_at, finished_at: provenance.finished_at },
       cross_check: check,
     },
-    data_sources: [...provenance.data_sources, ...checked.flatMap((c) => c.data_sources)],
+    data_sources: [...provenance.data_sources, ...checked.flatMap((c) => c.data_sources), ...notCheckable.flatMap((n) => (n.level_context as { data_sources?: DataSource[] } | null)?.data_sources ?? [])],
     method: methodText(),
     limitations: LIMITATIONS,
     disclaimer: DISCLAIMER,
@@ -229,6 +231,7 @@ interface Deps {
   id?: () => string;
   history?: (kind: "outlet" | "author", value: string, excludeReportId: string) => Promise<TrackRecord>;
   brCheck?: typeof checkBrClaims;
+  prediction?: typeof predictionContext;
 }
 
 /** Steps 4 and 5 for the reviewed claims, then the report. Steps 1 to 3 come in as results. */
@@ -239,7 +242,7 @@ export async function buildReport(
   provenance: ProvenanceResult,
   deps: Deps = {},
 ): Promise<StoredReport> {
-  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims } = deps;
+  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims, prediction = predictionContext } = deps;
   // Only the article body is checked (step 1a): ads and headlines of other articles are not the author's claims.
   const brClaims = findBrClaims(provenance.segmentation?.article_text ?? input.text);
   const articleClaims = checkedInput(reviewed, provenance);
@@ -273,12 +276,20 @@ export async function buildReport(
   // Opinions from the statements call (any subject) join the extraction's list, without duplicates.
   const merged: NotCheckable[] = [...(extraction.not_checkable ?? [])];
   for (const q of provenance.authorship.statements?.opinions ?? []) {
-    if (!merged.some((n) => n.quote === q || n.quote.includes(q) || q.includes(n.quote))) merged.push({ quote: q, reason: "opinion_or_prediction" });
+    // A sentence already checked as a market claim is not also an opinion (short comments, 13/12/2026).
+    const isClaim = articleClaims.some((c) => q.includes(c.quote) || c.quote.includes(q));
+    if (!isClaim && !merged.some((n) => n.quote === q || n.quote.includes(q) || q.includes(n.quote))) merged.push({ quote: q, reason: "opinion_or_prediction" });
   }
   const notCheckable = [];
   for (const n of merged) {
     let ctx = null;
-    if (n.reason === "price_level_analysis" && n.level) {
+    if (n.reason === "opinion_or_prediction") {
+      try {
+        ctx = await prediction(n, input.text, addressFor);
+      } catch {
+        ctx = null; // context only: a failure never blocks the report
+      }
+    } else if (n.reason === "price_level_analysis" && n.level) {
       try {
         ctx = await level(n, n.level.contract_address ?? addressFor(n.level.token_mention), input.published_at);
       } catch {

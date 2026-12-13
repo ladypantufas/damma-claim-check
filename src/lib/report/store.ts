@@ -30,7 +30,7 @@ export function outletOf(url: string | null): string | null {
  * database predate fixes P1 to P4). Change this value whenever any step changes what a report says.
  * Old reports stay in the database and still open by their link.
  */
-export const REPORT_LOGIC_VERSION = "2026-12-13-link"; // link input (PR #10): body links as sources, page metadata
+export const REPORT_LOGIC_VERSION = "2026-12-13-comments"; // short comments: predictions get CoinGecko price now + source cited
 
 export function inputHash(input: ReportInput, reviewed: Claim[]): string {
   const claims = reviewed.map((c) => {

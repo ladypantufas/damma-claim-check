@@ -27,6 +27,7 @@ interface ExtractResponse {
   claims: Claim[];
   rejected: RejectedClaim[];
   warnings: string[];
+  not_checkable?: { quote: string; reason: string }[];
   model: string;
   extracted_at: string;
   error?: string;
@@ -216,7 +217,13 @@ export default function CheckPage() {
             </label>
             <label className="text-sm">
               Published at (UTC)
-              <input type="datetime-local" value={publishedAt} onChange={(e) => setPublishedAt(e.target.value)} className={input} />
+              <span className="flex gap-2">
+                <input type="datetime-local" value={publishedAt} onChange={(e) => setPublishedAt(e.target.value)} className={input} />
+                {/* A comment pasted right after it was posted: the person sets the time, DAMMA never assumes it. */}
+                <button type="button" onClick={() => setPublishedAt(toUtcField(new Date().toISOString()))} className="shrink-0 rounded-full border border-line px-3 text-xs">
+                  Now
+                </button>
+              </span>
             </label>
           </div>
           <button
@@ -239,7 +246,20 @@ export default function CheckPage() {
             {claims.length === 0 && (
               <p className="rounded-2xl border border-line bg-card p-5 text-ink-soft">
                 No numeric market claims found in this text.
+                {(meta?.not_checkable?.length ?? 0) > 0 && " You can still create the report: the statements below appear in it as opinions or predictions, never rated."}
               </p>
+            )}
+
+            {(meta?.not_checkable?.length ?? 0) > 0 && (
+              <div className="rounded-2xl border border-line bg-card p-5 text-sm">
+                <p className="font-medium">Opinions, predictions and facts without a market number ({meta?.not_checkable?.length})</p>
+                <p className="text-ink-soft">
+                  Not rated. For a prediction about a token, the report shows the token&apos;s CoinGecko price when the report is made and whether the text cites a source.
+                </p>
+                <ul className="mt-2 flex flex-col gap-1">
+                  {meta?.not_checkable?.map((n) => <li key={n.quote} className="italic">&ldquo;{n.quote}&rdquo;</li>)}
+                </ul>
+              </div>
             )}
 
             {claims.map((c, i) => (
