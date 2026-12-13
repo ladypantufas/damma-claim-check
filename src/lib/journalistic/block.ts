@@ -6,6 +6,7 @@
 
 import type { AttributedStatement, FactStatement } from "../provenance/statements";
 import type { CitedSource } from "../provenance/sources";
+import { findAttribution } from "../text/attribution";
 
 export interface JournalisticFact {
   id: string;
@@ -27,21 +28,20 @@ const NOT_RUN = [
   { rule: "CF4", name: "Verdict", reason: "Depends on CF3; not in this version." },
 ];
 
-// Attribution words written in the sentence itself (PT and EN). We only point to them; we never name who.
-const ATTRIBUTION = /\b(afirmou|disse|declarou|informou|segundo|de acordo com|conforme|according to|said|stated|reported)\b[^,.;]{0,60}/i;
 
 export function journalisticBlock(facts: FactStatement[], attributed: AttributedStatement[], links: CitedSource[]): JournalisticBlock {
   return {
     facts: facts.slice(0, 5).map((f, i) => {
       const who = attributed.find((a) => a.quote === f.quote);
       const link = links.find((l) => f.quote.includes(l.ref));
-      const inSentence = ATTRIBUTION.exec(f.quote);
+      // Attribution words written in the sentence itself; we only point to them, we never name who.
+      const inSentence = findAttribution(f.quote);
       const source_in_text = who
         ? `${who.speaker}${who.role ? ` (${who.role})` : ""}${who.interested_source ? ", interested source" : ""}`
         : link
           ? link.ref
           : inSentence
-            ? `attributed in the sentence ("${inSentence[0]}")`
+            ? `attributed in the sentence ("${inSentence}")`
             : null;
       return {
         id: `A${i + 1}`,

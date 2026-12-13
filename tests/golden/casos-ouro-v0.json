@@ -1,5 +1,5 @@
 {
-  "version": "0.2",
+  "version": "0.3",
   "updated": "2026-12-13",
   "how_to_read": "Each expectation points to a field of the report (path syntax in src/lib/golden/expect.ts) and says what must or must not be there. 'open' = known failure from the failure log (registro-falhas.md) that is not fixed yet: it is expected to fail and does not count as a regression. Real texts are NOT in this repository (copyright): text_file is relative to the folder given to scripts/golden.ts.",
   "cases": [
@@ -80,7 +80,6 @@
       "expect": [
         {
           "covers": "F18",
-          "open": true,
           "rule": "same_speaker_same_interested_flag",
           "speakers": [
             "Kellie Tang",
@@ -89,7 +88,6 @@
         },
         {
           "covers": "F18",
-          "open": true,
           "path": "steps.step3_sources_and_authors.people_and_organizations_quoted.attributed[?speaker='Kellie Tang'].interested_source",
           "equals": true
         },
@@ -125,7 +123,6 @@
       "expect": [
         {
           "covers": "F04",
-          "open": true,
           "path": "steps.step4_journalistic_block.facts[].source_in_text",
           "must_not_contain": "segundo dia consecutivo"
         },
@@ -141,7 +138,6 @@
         },
         {
           "covers": "F25",
-          "open": true,
           "path": "steps.step5_cross_check.claims[?quote~'na casa dos'].qualifier",
           "equals": "approximate"
         },

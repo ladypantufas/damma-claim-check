@@ -222,12 +222,19 @@ const QUALIFIER_WORDS: Record<Exclude<Qualifier, "exact">, RegExp> = {
   approximate: words(
     "about", "around", "approximately", "approx\\.?", "roughly", "nearly", "almost", "close to",
     "cerca de", "aproximadamente", "em torno de", "perto de", "quase", "por volta de", "~", "≈",
+    "na casa d[oa]s?", "na faixa d[eoa]s?", "da ordem de", "algo como",
   ),
 };
 
 export function qualifierFromQuote(raw: unknown, quote: string): Qualifier {
-  if (raw !== "at_least" && raw !== "at_most" && raw !== "approximate") return "exact";
-  return QUALIFIER_WORDS[raw].test(normalizeForMatch(quote)) ? raw : "exact";
+  const text = normalizeForMatch(quote);
+  if (raw !== "at_least" && raw !== "at_most" && raw !== "approximate") {
+    // The model said "exact" (or nothing) but the text says "around": the text decides
+    // (F25, CoinDesk 13/12/2026: "na casa dos US$ 47.000" read as exact). Only "approximate"
+    // is added this way; "up to" and "over" words are too ambiguous to add without the model.
+    return QUALIFIER_WORDS.approximate.test(text) ? "approximate" : "exact";
+  }
+  return QUALIFIER_WORDS[raw].test(text) ? raw : "exact";
 }
 
 export function validateClaims(raw: unknown, sourceText: string): ValidationResult {
@@ -293,7 +300,11 @@ export function validateClaims(raw: unknown, sourceText: string): ValidationResu
 
     const qualifier = qualifierFromQuote(item.qualifier, quote);
     if (item.qualifier !== undefined && item.qualifier !== qualifier) {
-      result.warnings.push(`${id}: qualifier "${String(item.qualifier)}" has no matching word in the quote, set to "exact"`);
+      result.warnings.push(
+        qualifier === "approximate"
+          ? `${id}: qualifier "${String(item.qualifier)}" but the quote says "around", set to "approximate"`
+          : `${id}: qualifier "${String(item.qualifier)}" has no matching word in the quote, set to "exact"`,
+      );
     }
 
     const sentence = sentenceAround(sourceText, quote);
