@@ -4,6 +4,8 @@ A verified news layer for Solana tokens and market news. DAMMA Claim Check reads
 
 Built for the **Long Tail: CoinGecko API Hackathon on Solana** (Superteam Earn), track **Analytics, Data & Media**. Built during the hackathon, starting 1 December 2026.
 
+**Live demo:** https://damma-claim-check.vercel.app (Check a text: `/check` · Check a post: `/post` · Verify a report: `/verify`)
+
 > Not investment advice. This report verifies factual claims against market data only.
 
 ## How a report is built
@@ -100,7 +102,7 @@ Solana is where a report becomes tamper-evident. The report stays off chain; its
    - **In a terminal:**
 
      ```bash
-     npm run verify -- https://<host>/api/report/<id> <signature> 36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W
+     npm run verify -- https://damma-claim-check.vercel.app/api/report/2fa94386-a6b1-47ba-a951-a454e708b320 2dzEUToDKYjt64PLE47AZKcHm8iQA91S8YY2sAJoRQorwpbFkicWjVqUmejdnuexgF1aAdgLfzr2adbASFm9umte 36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W
      ```
 
      It exits with code 0 when every check passes and 1 when one fails. Change one character of the report and the hash check fails.
@@ -108,8 +110,9 @@ Solana is where a report becomes tamper-evident. The report stays off chain; its
 | | |
 |---|---|
 | DAMMA issuer (devnet) | [`36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W`](https://explorer.solana.com/address/36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W?cluster=devnet) |
-| Example registration (13 Dec 2026) | [`54EdDkjQ…dp7KYxi`](https://explorer.solana.com/tx/54EdDkjQEoSgWTxAxfWTcA5JHHnR3aFKzxM4cRDG9eJ7GHGZwK7XwrJMmBPwhBUw1LRfDy1Wk1qNiwti8dp7KYxi?cluster=devnet) |
-| Memo of the example | `DAMMA claimcheck v1 0568bffeb620ac11b2fd5058bd4fe677dc1802486d559041a91e90b564965462` |
+| Example report (live) | [`/report/2fa94386…`](https://damma-claim-check.vercel.app/report/2fa94386-a6b1-47ba-a951-a454e708b320) · [verify it](https://damma-claim-check.vercel.app/verify?id=2fa94386-a6b1-47ba-a951-a454e708b320) |
+| Its registration (13 Dec 2026) | [`2dzEUToD…Fm9umte`](https://explorer.solana.com/tx/2dzEUToDKYjt64PLE47AZKcHm8iQA91S8YY2sAJoRQorwpbFkicWjVqUmejdnuexgF1aAdgLfzr2adbASFm9umte?cluster=devnet) |
+| Memo of the example | `DAMMA claimcheck v1 84a1b41c9907920241a825be04caee94066d10479678da871b84310c2cb212b1` |
 
 What `npm run verify` printed for the example:
 
@@ -139,7 +142,7 @@ Still to add:
 
 ## Test results
 
-- Unit tests: `npm test`, **182 of 182 passing** (13/12/2026, after the Solana registration and verification). They use synthetic inputs and never call the network.
+- Unit tests: `npm test`, **190 of 190 passing** (13/12/2026). They use synthetic inputs and never call the network.
 - Golden cases (real and synthetic texts with fixed expectations): see [Golden cases](#golden-cases-casos-ouro) and the Portuguese guide.
 - Real runs on 12 and 13/12/2026 (texts kept outside this repository, copyright): crypto article (BSC News, WIF/BONK) 7 of 8 claims confirmed, 1 volume differs from CoinGecko; Brazilian article (Seu Dinheiro, Ibovespa week of 7 to 11/12/2026) 20 numbers, 9 confirmed including Selic 13.75%, 1 inaccurate (Ibovespa close written 1,000 points off), 2 differ from the source the text cites, 8 inconclusive (10 assets per report on the free data plan).
 
