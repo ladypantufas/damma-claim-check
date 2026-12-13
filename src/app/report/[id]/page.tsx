@@ -10,6 +10,7 @@ import { loadReport } from "@/lib/report/store";
 import { isPostReport } from "@/lib/post/store";
 import type { StoredReport } from "@/lib/report/build";
 import { divergenceText } from "@/lib/market-br/check";
+import RegisterPanel from "@/components/RegisterPanel";
 
 type Report = StoredReport["report"];
 type CheckedClaim = Report["steps"]["step5_cross_check"]["claims"][number];
@@ -401,6 +402,8 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             SHA-256 of the canonical report JSON: {stored.sha256} · <a className="underline" href={`/api/report/${r.report_id}`}>raw JSON</a>
           </p>
         </details>
+
+        <RegisterPanel reportId={r.report_id} sha256={stored.sha256} />
       </main>
 
       <footer className="border-t border-line px-6 py-6 text-center text-xs text-ink-soft">

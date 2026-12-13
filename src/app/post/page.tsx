@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { PostReport, Verdict } from "@/lib/post/check";
+import RegisterPanel from "@/components/RegisterPanel";
 
 const VERDICT: Record<Verdict, { label: string; cls: string }> = {
   consistent: { label: "Matches the data", cls: "bg-accent-soft text-accent" },
@@ -203,6 +204,7 @@ export default function PostPage() {
             )}
 
             <p className="font-mono text-xs text-ink-soft">Report {r.report_id}{r.saved ? "" : " (not saved)"} · checked {r.created_at} · {r.version} · SHA-256 {r.sha256} · {r.data_sources.length} data queries</p>
+            {r.saved && <RegisterPanel reportId={r.report_id} sha256={r.sha256} />}
           </>
         )}
       </main>
