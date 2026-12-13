@@ -77,8 +77,8 @@ export function synthesis(
   plan: Record<BlockName, BlockPlan>,
   r: {
     news?: { checked: number; confirmed: number; not_confirmed: number };
-    journalistic?: { facts: number; with_source: number };
-    br_market?: { checked: number; confirmed: number; inaccurate: number; differs: number };
+    journalistic?: { facts: number; with_source: number; market_numbers_not_checked?: number };
+    br_market?: { checked: number; confirmed: number; inaccurate: number; differs: number; not_checked?: number };
     reputational?: { earlier_reports: number };
   },
 ): { lines: string[]; how_they_complement: string } {
@@ -86,9 +86,9 @@ export function synthesis(
   if (plan.news.run && r.news)
     lines.push(`News block: ${r.news.checked} market claim(s) cross-checked with CoinGecko, ${r.news.confirmed} confirmed, ${r.news.not_confirmed} not confirmed or inconclusive.`);
   if (plan.br_market?.run && r.br_market)
-    lines.push(`Brazilian market block: ${r.br_market.checked} number(s) on B3 stocks, Ibovespa or Selic checked against brapi.dev and Banco Central data, ${r.br_market.confirmed} confirmed, ${r.br_market.inaccurate} inaccurate, ${r.br_market.differs} differ from the source the text cites, the rest inconclusive.`);
+    lines.push(`Brazilian market block: ${r.br_market.checked} number(s) on B3 stocks, Ibovespa or Selic checked against brapi.dev and Banco Central data, ${r.br_market.confirmed} confirmed, ${r.br_market.inaccurate} inaccurate, ${r.br_market.differs} differ from the source the text cites, the rest inconclusive.${r.br_market.not_checked ? ` ${r.br_market.not_checked} more number(s) were not checked (limit of assets per report on the free data plan).` : ""}`);
   if (plan.journalistic.run && r.journalistic)
-    lines.push(`Journalistic block: ${r.journalistic.facts} general factual statement(s), ${r.journalistic.with_source} with a source given in the text; none checked against other sources in this version.`);
+    lines.push(`Journalistic block: ${r.journalistic.facts} general factual statement(s), ${r.journalistic.with_source} with a source given in the text; none checked against other sources in this version.${r.journalistic.market_numbers_not_checked ? ` ${r.journalistic.market_numbers_not_checked} of them have a market number that no data block checked.` : ""}`);
   if (plan.reputational.run && r.reputational)
     lines.push(`Reputational block: ${r.reputational.earlier_reports} earlier report(s) from the same outlet or author in this database.`);
   const parts: string[] = [];

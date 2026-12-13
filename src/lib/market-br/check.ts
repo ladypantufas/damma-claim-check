@@ -12,7 +12,8 @@
 import { BCB_ATTRIBUTION, BRAPI_ATTRIBUTION, dailyCloses, SELIC_TARGET_SERIES, sgsSeries, type DailyClose } from "./sources";
 
 export type BrMetric = "selic_target" | "weekly_change_pct" | "index_points";
-export type BrVerdict = "confirmed" | "inaccurate" | "differs_from_cited_source" | "inconclusive";
+/** "not_checked": left out on purpose (limit of assets per report), not a failure of the method (F21, 13/12/2026). */
+export type BrVerdict = "confirmed" | "inaccurate" | "differs_from_cited_source" | "inconclusive" | "not_checked";
 
 export interface BrClaim {
   quote: string;
@@ -56,6 +57,10 @@ const TICKER = /\b([A-Z]{4}(?:3|4|5|6|11))\b/g;
 const PCT = /(-?\d{1,3}(?:,\d{1,2})?)\s*%/;
 const FALL = /\b(queda|caiu|cai|recuo|recuou|recuaram|perdeu|desvaloriz\w*|baixa)\b/i;
 
+/** Table row with TAB or spaces between cells: "NATU3<TAB>Natura<TAB>3,99%" or "NATU3 Natura 3,99%" (F20, 13/12/2026). */
+const TABLE_ROW = /^([A-Z]{4}(?:3|4|5|6|11))(?:\t+|\s+)(.+?)(?:\t+|\s+)(-?\d{1,3},\d{1,2})\s*%\s*$/;
+const TICKER_ONLY = /^([A-Z]{4}(?:3|4|5|6|11))$/;
+const PCT_ONLY = /^(-?\d{1,3},\d{1,2})\s*%$/;
 const SOURCE_LINE = /^\s*fonte\s*:\s*(.+?)\s*\.?\s*$/i;
 const SOURCE_IN_SENTENCE = /\b(?:[Ff]onte\s*:|[Ss]egundo(?: (?:o|a|os|as|dados d[oa]s?))?|[Dd]e acordo com(?: (?:o|a|os|as|dados d[oa]s?))?|[Cc]onforme(?: (?:o|a|dados d[oa]s?))?)\s+((?:[A-Z][\w&.-]*)(?:\s+[A-Z][\w&.-]*){0,3})/;
 
@@ -67,22 +72,35 @@ export function citedSourceIn(sentence: string): string | null {
 /** Rule-based finder. Each sentence or table row gives at most one claim per metric. */
 export function findBrClaims(text: string): BrClaim[] {
   const out: BrClaim[] = [];
-  const lines = text.split(/\n+/);
+  const lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
   let weeklyTable = false;
   let tableStart = -1;
-  for (const line of lines) {
-    if (/varia[cç][aã]o na semana/i.test(line)) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/varia[cç][aã]o na semana/i.test(line) && line.length <= 60 && !/[.!?]$/.test(line)) {
       weeklyTable = true;
       tableStart = out.length;
       continue;
     }
-    // Table row: "NATU3<TAB>Natura<TAB>3,99%"
-    const row = /^([A-Z]{4}(?:3|4|5|6|11))\t[^\t]+\t(-?\d{1,3},\d{1,2})%\s*$/.exec(line.trim());
-    if (row && weeklyTable) {
-      out.push({ quote: line.trim().replace(/\t/g, " "), metric: "weekly_change_pct", asset: row[1], claimed_value: num(row[2]) });
-      continue;
+    if (weeklyTable) {
+      // Row on one line, with TAB or spaces between cells.
+      const row = TABLE_ROW.exec(line);
+      if (row) {
+        out.push({ quote: line.replace(/\t+/g, " "), metric: "weekly_change_pct", asset: row[1], claimed_value: num(row[3]) });
+        continue;
+      }
+      // Row with one cell per line: ticker, company, change.
+      const t = TICKER_ONLY.exec(line);
+      const p = lines[i + 2] ? PCT_ONLY.exec(lines[i + 2]) : null;
+      if (t && p) {
+        out.push({ quote: `${line} ${lines[i + 1]} ${lines[i + 2]}`, metric: "weekly_change_pct", asset: t[1], claimed_value: num(p[1]) });
+        i += 2;
+        continue;
+      }
+      // Header cells on their own lines ("Código", "Empresa") are skipped while no row was read yet.
+      if (out.length === tableStart && line.split(/\s+/).length <= 2 && !/[.!?]$/.test(line)) continue;
     }
-    if (!line.includes("\t")) {
+    {
       // "Fonte: Investing" right after a table names the source of every row in it.
       const src = SOURCE_LINE.exec(line)?.[1];
       if (weeklyTable && src) for (const c of out.slice(tableStart)) if (c.metric === "weekly_change_pct") c.cited_source = src;
@@ -184,7 +202,7 @@ export async function checkBrClaims(claims: BrClaim[], publishedAt: string | nul
     const base = { ...c, source_value: null, evidence_strength: "indicates" as const };
     if (c.asset !== "SELIC" && !assets.includes(c.asset)) assets.push(c.asset);
     if (c.asset !== "SELIC" && assets.indexOf(c.asset) >= BR_MAX_ASSETS) {
-      out.push({ ...base, verdict: "inconclusive", detail: `Not checked: at most ${BR_MAX_ASSETS} assets per report on the free data plan.`, data_source: BRAPI_ATTRIBUTION });
+      out.push({ ...base, verdict: "not_checked", detail: `Not checked: at most ${BR_MAX_ASSETS} assets per report on the free data plan.`, data_source: BRAPI_ATTRIBUTION });
       continue;
     }
     if (!day) {

@@ -20,6 +20,7 @@ const VERDICT: Record<string, { label: string; help: string; cls: string }> = {
   differs_from_coingecko: { label: "Differs from CoinGecko", help: "Volume differs between data sources; this is not called an error.", cls: "bg-line text-foreground" },
   differs_from_cited_source: { label: "Differs from the cited source", help: "The text names its own data source and our source gives another value. Not called an error; the report shows what diverges.", cls: "bg-line text-foreground" },
   inconclusive: { label: "Inconclusive", help: "The method could not decide. The reason is shown.", cls: "bg-line text-ink-soft" },
+  not_checked: { label: "Not checked", help: "Left out on purpose (limit of assets per report on the free data plan).", cls: "bg-line text-ink-soft" },
 };
 
 const PLAIN: Record<string, { label: string; cls: string }> = {
@@ -29,6 +30,7 @@ const PLAIN: Record<string, { label: string; cls: string }> = {
   differs_from_coingecko: { label: "\u2260 Differs from CoinGecko", cls: "bg-warn-soft text-warn" },
   differs_from_cited_source: { label: "\u2260 Differs from the cited source", cls: "bg-warn-soft text-warn" },
   inconclusive: { label: "? Could not decide", cls: "bg-line text-ink-soft" },
+  not_checked: { label: "\u00b7 Not checked (limit)", cls: "bg-line text-ink-soft" },
 };
 
 function headline(s: Report["summary"]) {
@@ -325,6 +327,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
                 <li key={f.id}>
                   <span className="font-medium">{f.id}:</span> &ldquo;{f.quote}&rdquo;
                   <span className="block pl-4 text-ink-soft">Source in the text: {f.source_in_text ?? "none given"}</span>
+                  {f.market_number_not_checked && <span className="block pl-4 text-warn">Has a market number that was not checked against data.</span>}
                 </li>
               ))}
             </ul>

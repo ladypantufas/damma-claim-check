@@ -120,7 +120,7 @@ function assemble(
     warnings: reportWarnings(input.published_at, createdAt, provenance.authorship.sources),
     // Totals over every block that checks numbers against data (News and Brazilian market), approved 12/12/2026.
     summary: {
-      claims_checked: checked.length + br.length,
+      claims_checked: checked.length + br.length - brCount("not_checked"),
       confirmed: count("confirmed") + brCount("confirmed"),
       overstated: count("overstated"),
       inaccurate: count("inaccurate") + brCount("inaccurate"),
@@ -130,7 +130,7 @@ function assemble(
       by_block: {
         news: { checked: checked.length, confirmed: count("confirmed"), overstated: count("overstated"), inaccurate: count("inaccurate"), differs_from_coingecko: count("differs_from_coingecko"), inconclusive: count("inconclusive") },
         br_market: step4.brMarket
-          ? { checked: br.length, confirmed: brCount("confirmed"), inaccurate: brCount("inaccurate"), differs_from_cited_source: brCount("differs_from_cited_source"), inconclusive: brCount("inconclusive") }
+          ? { checked: br.length - brCount("not_checked"), confirmed: brCount("confirmed"), inaccurate: brCount("inaccurate"), differs_from_cited_source: brCount("differs_from_cited_source"), inconclusive: brCount("inconclusive"), not_checked_asset_limit: brCount("not_checked") }
           : null,
       },
       not_checkable: notCheckable.length,
@@ -179,9 +179,9 @@ function assemble(
         synthesis: synthesis(step4.plan, {
           news: { checked: checked.length, confirmed: count("confirmed"), not_confirmed: checked.length - count("confirmed") },
           br_market: step4.brMarket
-            ? { checked: br.length, confirmed: brCount("confirmed"), inaccurate: brCount("inaccurate"), differs: brCount("differs_from_cited_source") }
+            ? { checked: br.length - brCount("not_checked"), confirmed: brCount("confirmed"), inaccurate: brCount("inaccurate"), differs: brCount("differs_from_cited_source"), not_checked: brCount("not_checked") }
             : undefined,
-          journalistic: step4.journalistic ? { facts: step4.journalistic.facts.length, with_source: step4.journalistic.facts.filter((f) => f.source_in_text).length } : undefined,
+          journalistic: step4.journalistic ? { facts: step4.journalistic.facts.length, with_source: step4.journalistic.facts.filter((f) => f.source_in_text).length, market_numbers_not_checked: step4.journalistic.facts.filter((f) => f.market_number_not_checked).length } : undefined,
           reputational: step4.reputational ? { earlier_reports: step4.reputational.records.reduce((a, t) => a + t.earlier_reports, 0) } : undefined,
         }),
       },
