@@ -68,3 +68,8 @@ function remember(key: string, value: unknown) {
 export function clearMemoryCache() {
   memory.clear();
 }
+
+/** Empties the memory layer (measurement scripts only). */
+export function cacheClear(): void {
+  memory.clear();
+}

@@ -24,6 +24,10 @@ export interface AttributedStatement {
    * description of who speaks, never a judgment of the person.
    */
   interested_source: boolean;
+  /** Structured method only: confidence the model declared (0 to 1), not calibrated. */
+  confidence?: number;
+  /** Structured method only: confidence below the review threshold. */
+  needs_review?: boolean;
 }
 
 /** CF1 of the journalistic block (haka of November 2026): verifiable factual statements. */
@@ -41,6 +45,8 @@ export interface StatementsResult {
   /** Up to 5, most relevant first. Missing in results saved before this field. */
   facts?: FactStatement[];
   model: string | null;
+  /** "structured-v1" when the closed-question method ran (structured/statements.ts); missing for the previous call. */
+  method?: string;
 }
 
 const URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -54,7 +60,7 @@ const INTERESTED_ROLE =
 const COMMERCIAL_ROLE =
   /(?<![\p{L}])(diretor[a]?|gerente|head|manager|director|vice-presidente|vice president|vp|chefe|superintendente)(?![\p{L}])[^,;]{0,40}?(?<![\p{L}])(vendas|comercial|parcerias|marketing|neg[oó]cios|opera[cç][oõ]es|sales|partnerships|business|operations)(?![\p{L}])/iu;
 const isInterestedRole = (role: string) => INTERESTED_ROLE.test(role) || COMMERCIAL_ROLE.test(role);
-const SPOKESPERSON = /(?<![\p{L}])(porta-voz|representante|spokes(?:person|man|woman)|representative)(?![\p{L}])/iu;
+export const SPOKESPERSON = /(?<![\p{L}])(porta-voz|representante|spokes(?:person|man|woman)|representative)(?![\p{L}])/iu;
 
 export function buildStatementsPrompt(sentences: string[]): string {
   return `Below are the numbered sentences of one news text or post.
@@ -83,29 +89,13 @@ ${sentences.map((s, i) => `${i + 1}. ${s}`).join("\n")}`;
 export const isBareDate = (q: string) =>
   q.replace(/\d+/g, " ").split(/[^\p{L}]+/u).filter((x) => x.length > 2 && !/^(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|january|february|march|april|may|june|july|august|september|october|november|december|de|of)$/i.test(x)).length < 3;
 
-/** Keep only entries whose sentence exists and whose speaker (and role) are written in it. */
-export function readStatements(raw: unknown, sentences: string[]): Pick<StatementsResult, "attributed" | "opinions" | "facts"> {
-  const o = (raw ?? {}) as { attributed?: unknown; opinions?: unknown; facts?: unknown };
-  const valid = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= sentences.length;
-  const attributed: AttributedStatement[] = [];
-  for (const a of Array.isArray(o.attributed) ? o.attributed : []) {
-    const x = a as { n?: unknown; speaker?: unknown; role?: unknown; speaker_is_company_insider?: unknown };
-    if (!valid(x.n) || typeof x.speaker !== "string" || !x.speaker.trim()) continue;
-    const quote = sentences[x.n - 1];
-    let speaker = x.speaker.trim();
-    if (!quote.toLowerCase().includes(speaker.toLowerCase())) {
-      // The model often writes the full name when the sentence has only the surname ("segundo Schroeder").
-      // Keep it with the name as written in the sentence; the role is reused below (fix 12/12/2026).
-      const last = speaker.split(/\s+/).pop()!;
-      const esc = last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (last.length < 3 || !new RegExp(`(?<!\\p{L})${esc}(?!\\p{L})`, "iu").test(quote)) continue; // name must be in the sentence
-      speaker = last;
-    }
-    const role = typeof x.role === "string" && x.role.trim() && quote.toLowerCase().includes(x.role.trim().toLowerCase()) ? x.role.trim() : null;
-    // Insider only when the model says so AND the written role supports it, or the speaker is the company itself (no role, no person words).
-    const insider = x.speaker_is_company_insider === true && (role ? isInterestedRole(role) : INTERESTED_ROLE.test(speaker) || !/\s/.test(speaker) || /^(a|o|the)\s/i.test(speaker));
-    if (!attributed.some((s) => s.quote === quote && s.speaker === speaker)) attributed.push({ quote, speaker, role, interested_source: insider });
-  }
+/** Insider only when the model says so AND the written role supports it, or the speaker is the company itself (no role, no person words). */
+export function insiderFlag(modelSaysInsider: boolean, role: string | null, speaker: string): boolean {
+  return modelSaysInsider && (role ? isInterestedRole(role) : INTERESTED_ROLE.test(speaker) || !/\s/.test(speaker) || /^(a|o|the)\s/i.test(speaker));
+}
+
+/** Rules applied to the whole list after reading the model: shared roles and one flag per person. Changes the list in place. */
+export function finishAttributed(attributed: AttributedStatement[]): void {
   // A role written in another sentence for the same speaker (full name or surname) is reused.
   for (const a of attributed) {
     if (a.role) continue;
@@ -125,6 +115,31 @@ export function readStatements(raw: unknown, sentences: string[]): Pick<Statemen
     if (a.interested_source || !SPOKESPERSON.test(a.speaker)) continue;
     if (attributed.some((b) => b.interested_source && b !== a && a.speaker.toLowerCase().includes(b.speaker.toLowerCase()))) a.interested_source = true;
   }
+}
+
+/** Keep only entries whose sentence exists and whose speaker (and role) are written in it. */
+export function readStatements(raw: unknown, sentences: string[]): Pick<StatementsResult, "attributed" | "opinions" | "facts"> {
+  const o = (raw ?? {}) as { attributed?: unknown; opinions?: unknown; facts?: unknown };
+  const valid = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= sentences.length;
+  const attributed: AttributedStatement[] = [];
+  for (const a of Array.isArray(o.attributed) ? o.attributed : []) {
+    const x = a as { n?: unknown; speaker?: unknown; role?: unknown; speaker_is_company_insider?: unknown };
+    if (!valid(x.n) || typeof x.speaker !== "string" || !x.speaker.trim()) continue;
+    const quote = sentences[x.n - 1];
+    let speaker = x.speaker.trim();
+    if (!quote.toLowerCase().includes(speaker.toLowerCase())) {
+      // The model often writes the full name when the sentence has only the surname ("segundo Schroeder").
+      // Keep it with the name as written in the sentence; the role is reused below (fix 12/12/2026).
+      const last = speaker.split(/\s+/).pop()!;
+      const esc = last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (last.length < 3 || !new RegExp(`(?<!\\p{L})${esc}(?!\\p{L})`, "iu").test(quote)) continue; // name must be in the sentence
+      speaker = last;
+    }
+    const role = typeof x.role === "string" && x.role.trim() && quote.toLowerCase().includes(x.role.trim().toLowerCase()) ? x.role.trim() : null;
+    const insider = insiderFlag(x.speaker_is_company_insider === true, role, speaker);
+    if (!attributed.some((s) => s.quote === quote && s.speaker === speaker)) attributed.push({ quote, speaker, role, interested_source: insider });
+  }
+  finishAttributed(attributed);
   const opinions = [...new Set((Array.isArray(o.opinions) ? o.opinions : []).filter(valid))].sort((a, b) => a - b).map((n) => sentences[n - 1]);
   const facts: FactStatement[] = [];
   for (const f of Array.isArray(o.facts) ? o.facts : []) {
@@ -139,6 +154,11 @@ export function readStatements(raw: unknown, sentences: string[]): Pick<Statemen
 }
 
 export async function checkStatements(text: string): Promise<StatementsResult> {
+  // Closed questions over a state built by fixed rules (approved 13/12/2026). STRUCTURED_STATEMENTS=off = previous call.
+  if (process.env.STRUCTURED_STATEMENTS?.trim().toLowerCase() !== "off") {
+    const { checkStatementsStructured } = await import("../structured/statements");
+    return checkStatementsStructured(text);
+  }
   const sentences = splitSentences(text);
   const model = statementsModel();
   if (sentences.length === 0) return { status: "not_checked", detail: "Empty text.", attributed: [], opinions: [], model: null };
