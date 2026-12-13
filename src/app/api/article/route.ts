@@ -5,10 +5,13 @@
 
 import { parseArticle } from "@/lib/article/parse";
 import { fetchPublicPage } from "@/lib/provenance/page";
+import { rateLimit } from "@/lib/ratelimit";
 
 const MAX_CHARS = 15000; // same limit as /api/extract
 
 export async function POST(request: Request) {
+  const limited = await rateLimit(request, "market");
+  if (limited) return limited;
   const body = (await request.json().catch(() => null)) as { url?: unknown } | null;
   const url = typeof body?.url === "string" ? body.url.trim() : "";
   if (!url) return Response.json({ error: "Paste an article link." }, { status: 400 });

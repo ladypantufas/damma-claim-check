@@ -5,10 +5,13 @@
 import { CoinGeckoError } from "@/lib/coingecko/client";
 import { checkPost } from "@/lib/post/check";
 import { loadPostReport, savePostReport } from "@/lib/post/store";
+import { rateLimit } from "@/lib/ratelimit";
 
 const MAX_CHARS = 3000;
 
 export async function POST(request: Request) {
+  const limited = await rateLimit(request, "market");
+  if (limited) return limited;
   const body = (await request.json().catch(() => null)) as { text?: unknown; author_handle?: unknown } | null;
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const author = typeof body?.author_handle === "string" && body.author_handle.trim() ? body.author_handle.trim() : null;
