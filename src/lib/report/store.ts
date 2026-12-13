@@ -4,10 +4,11 @@
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { normalizeText } from "../claims/cache";
+import { normalizeText, RULES_VERSION } from "../claims/cache";
+import { PROMPT_VERSION } from "../claims/gemini";
 import type { Claim } from "../claims/schema";
 import { getDb } from "../db";
-import type { ReportInput, StoredReport } from "./build";
+import { REPORT_VERSION, type ReportInput, type StoredReport } from "./build";
 import { canonicalJson, sha256Hex } from "./canonical";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -23,6 +24,14 @@ export function outletOf(url: string | null): string | null {
   }
 }
 
+/**
+ * Version of the code that builds a report (steps 1 to 6). It goes into the input hash, so a report
+ * saved by older code is never served again for the same text (R1, 13/12/2026: the 9 reports in the
+ * database predate fixes P1 to P4). Change this value whenever any step changes what a report says.
+ * Old reports stay in the database and still open by their link.
+ */
+export const REPORT_LOGIC_VERSION = "2026-12-13-r1";
+
 export function inputHash(input: ReportInput, reviewed: Claim[]): string {
   const claims = reviewed.map((c) => {
     const rest: Partial<Claim> = { ...c };
@@ -30,16 +39,36 @@ export function inputHash(input: ReportInput, reviewed: Claim[]): string {
     delete rest.found_by;
     return rest;
   });
-  return sha256Hex(canonicalJson({ ...input, text: normalizeText(input.text), claims }));
+  const versions = { report: REPORT_VERSION, logic: REPORT_LOGIC_VERSION, rules: RULES_VERSION, prompt: PROMPT_VERSION };
+  return sha256Hex(canonicalJson({ ...input, text: normalizeText(input.text), claims, versions }));
+}
+
+/**
+ * A report where a model call was tried and failed (daily quota, rate limit, HTTP error) is
+ * degraded: it is kept, but not reused for the same input, so the next run can do the full
+ * analysis (13/12/2026: 5 of 9 stored reports had step 3 empty because of the daily quota).
+ * Steps skipped on purpose (empty or short text) have no model and are not degraded.
+ */
+export function isDegraded(report: StoredReport["report"]): boolean {
+  const s = report.steps as unknown as Record<string, Record<string, unknown> | undefined>;
+  const parts = [
+    s.step2_alterations?.out_of_context,
+    s.step3_sources_and_authors?.people_and_organizations_quoted,
+  ] as ({ status?: string; model?: string | null } | undefined)[];
+  return parts.some((p) => p?.status === "not_checked" && !!p.model);
 }
 
 export async function findReportByInput(hash: string): Promise<StoredReport | null> {
   const db = await getDb();
   const rows = await db.all<{ report_json: string; sha256: string }>(
-    "SELECT report_json, sha256 FROM reports WHERE input_hash = ? ORDER BY created_at DESC LIMIT 1",
+    "SELECT report_json, sha256 FROM reports WHERE input_hash = ? ORDER BY created_at DESC LIMIT 5",
     [hash],
   );
-  return rows[0] ? { report: JSON.parse(rows[0].report_json), sha256: rows[0].sha256 } : null;
+  for (const row of rows) {
+    const report = JSON.parse(row.report_json);
+    if (!isDegraded(report)) return { report, sha256: row.sha256 };
+  }
+  return null;
 }
 
 export async function saveReport(r: StoredReport, hash: string, topicBlock = "news"): Promise<void> {
