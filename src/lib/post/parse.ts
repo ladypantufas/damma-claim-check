@@ -25,8 +25,28 @@ export interface PromoPhrase {
 }
 
 const MULT: Record<string, number> = { K: 1e3, M: 1e6, MM: 1e6, MI: 1e6, B: 1e9, BI: 1e9, BN: 1e9 };
-export const money = (num: string, mult: string | undefined) => {
-  const n = Number(num.replace(/,/g, ""));
+/**
+ * Reads a written amount in English or Portuguese style (13/12/2026: "US$ 57,69" was read as 5,769).
+ * - Both "." and ",": the last one is the decimal mark ("1,234.56", "1.234,56").
+ * - Only ",": thousands when every group after it has 3 digits ("1,500"), else decimal ("57,69").
+ * - Only ".": thousands when there are 2+ groups of 3 ("1.234.567"), or one group of 3 after
+ *   "US$"/"R$" (Brazilian style, "US$ 47.700"); else decimal ("$57.69", "$1.500" stays 1.5).
+ */
+export function parseAmount(num: string, brazilian = false): number {
+  const s = num.replace(/[.,]+$/, "");
+  const lastDot = s.lastIndexOf("."), lastComma = s.lastIndexOf(",");
+  if (lastDot >= 0 && lastComma >= 0) {
+    const dec = lastDot > lastComma ? "." : ",";
+    const thou = dec === "." ? "," : ".";
+    return Number(s.split(thou).join("").replace(dec, "."));
+  }
+  if (lastComma >= 0) return /^\d{1,3}(,\d{3})+$/.test(s) ? Number(s.replace(/,/g, "")) : Number(s.replace(",", "."));
+  if (lastDot >= 0 && (/^\d{1,3}(\.\d{3}){2,}$/.test(s) || (brazilian && /^\d{1,3}\.\d{3}$/.test(s)))) return Number(s.replace(/\./g, ""));
+  return Number(s);
+}
+
+export const money = (num: string, mult: string | undefined, brazilian = false) => {
+  const n = parseAmount(num, brazilian);
   return Math.round(n * (mult ? MULT[mult.toUpperCase()] ?? 1 : 1) * 100) / 100;
 };
 
@@ -40,8 +60,8 @@ export function tradeClaims(text: string): TradeClaim[] {
     const side = SIDE[parts[i].toLowerCase()];
     // The segment ends at the next sentence.
     const seg = parts[i + 1].split(/[.;!?](?:\s|$)/)[0];
-    for (const m of seg.matchAll(/(?:US)?\$\s?([\d,]+(?:\.\d+)?)\s?(K|MM|M|B|BN|bi|mi)?\b\s+(?:of|em|de)\s+\$?([A-Z]{1,5})\b/g)) {
-      out.push({ quote: m[0], side, ticker: m[3], claimed_value: money(m[1], m[2]) });
+    for (const m of seg.matchAll(/(US)?\$\s?(\d[\d.,]*\d|\d)\s?(K|MM|M|B|BN|bi|mi)?\b\s+(?:of|em|de)\s+\$?([A-Z]{1,5})\b/g)) {
+      out.push({ quote: m[0], side, ticker: m[4], claimed_value: money(m[2], m[3], !!m[1]) });
     }
   }
   return out;

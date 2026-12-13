@@ -27,7 +27,9 @@ export function marketNumbers(text: string, tickers: string[]): MarketNumber[] {
   for (const s of sentences(text)) {
     const ticker = tickers.find((t) => names(s, t));
     if (!ticker) continue;
-    for (const m of s.matchAll(/\b(over|above|more than|under|below|less than|about|around|acima de|mais de|abaixo de|menos de|cerca de)?\s*(?:US)?\$\s?([\d,]+(?:\.\d+)?)\s?([KMBkmb])?\b/g)) {
+    for (const m of s.matchAll(/\b(over|above|more than|under|below|less than|about|around|acima de|mais de|abaixo de|menos de|cerca de)?\s*(US|R)?\$\s?(\d[\d.,]*\d|\d)\s?([KMBkmb])?\b/g)) {
+      // Market data is in USD: a value in reais is never compared with it.
+      if (m[2] === "R") continue;
       const at = m.index ?? 0;
       const before = s.slice(Math.max(0, at - 25), at);
       // A target ("to $300", "vai a") is a prediction, not a market number.
@@ -36,7 +38,7 @@ export function marketNumbers(text: string, tickers: string[]): MarketNumber[] {
       if (!hit) continue;
       const q = (m[1] ?? "").toLowerCase();
       const qualifier = /over|above|more|acima|mais/.test(q) ? "at_least" : /under|below|less|abaixo|menos/.test(q) ? "at_most" : /about|around|cerca/.test(q) ? "approximate" : "exact";
-      out.push({ quote: s.trim(), ticker, metric: hit[1], claimed_value: money(m[2], m[3]), qualifier });
+      out.push({ quote: s.trim(), ticker, metric: hit[1], claimed_value: money(m[3], m[4], m[2] === "US"), qualifier });
     }
   }
   return out;
@@ -74,12 +76,12 @@ export function deadlineOf(text: string, now: Date): string | null {
 /** "BTC vai a 200k até março", "$SOL to $300 by March": a target, with its deadline when there is one. */
 export function priceTargets(text: string, tickers: string[], now: Date): PriceTarget[] {
   const out: PriceTarget[] = [];
-  const re = /\$?\b([A-Za-z]{2,10})\b\s+(?:will hit|will reach|to|vai a|vai para|vai pra|chega a|target|alvo de|alvo)\s+(?:US)?\$?\s?([\d,]+(?:\.\d+)?)\s?(k|K|m|M|b|B|mil)?(?![\w%])([^.!?\n]*)/g;
+  const re = /\$?\b([A-Za-z]{2,10})\b\s+(?:will hit|will reach|to|vai a|vai para|vai pra|chega a|target|alvo de|alvo)\s+(US)?\$?\s?(\d[\d.,]*\d|\d)\s?(k|K|m|M|b|B|mil)?(?![\w%])([^!?\n]*?)(?=[.!?\n](?:\s|$)|$)/g;
   for (const m of text.matchAll(re)) {
     const ticker = m[1].toUpperCase();
     if (!tickers.includes(ticker)) continue;
-    const dl = (m[4] ?? "").match(/\b(?:by|before|until|in|até|ate|em)\s+([^,;]+)/i);
-    out.push({ quote: m[0].trim(), ticker, target: money(m[2], m[3]?.toLowerCase() === "mil" ? "K" : m[3]), deadline_text: dl ? dl[0].trim() : null, deadline: dl ? deadlineOf(dl[1], now) : null });
+    const dl = (m[5] ?? "").match(/\b(?:by|before|until|in|até|ate|em)\s+([^,;]+)/i);
+    out.push({ quote: m[0].trim(), ticker, target: money(m[3], m[4]?.toLowerCase() === "mil" ? "K" : m[4], !!m[2]), deadline_text: dl ? dl[0].trim() : null, deadline: dl ? deadlineOf(dl[1], now) : null });
   }
   return out;
 }
