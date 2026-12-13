@@ -67,8 +67,6 @@ Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1` so the Neon driver's requ
 
 ## How CoinGecko API is used
 
-## How CoinGecko API is used
-
 All calls go through one client with a cache (`src/lib/coingecko/client.ts`). Endpoints used:
 
 | Endpoint | Used for |
@@ -86,10 +84,48 @@ Tolerances are in one file (`src/lib/check/tolerances.ts`): price 2%, % change 3
 
 ## How Solana is used
 
-- **Tokens**: Solana tokens are identified by contract address (SPL mint) through CoinGecko's Solana endpoints above.
-- **Registration**: the report's SHA-256 goes on **Solana devnet** in an **SPL Memo** (`DAMMA claimcheck v1 <sha256>`). DAMMA is the issuer: it pays and signs on the server with `DAMMA_ISSUER_SECRET_KEY`; the user's DAMMA Wallet co-signs in the browser ("request of the user, report of DAMMA"). The report page links to the transaction on Solana Explorer (`src/lib/solana`, `POST /api/register`).
-- **Devnet only**: a mainnet RPC is refused by the code.
-- **Not built yet**: NFT of the report.
+Solana is where a report becomes tamper-evident. The report stays off chain; its SHA-256 goes on chain, and anyone can compare the two without trusting DAMMA.
+
+**Tokens.** Solana tokens are identified by contract address (SPL mint) through CoinGecko's Solana endpoints above.
+
+1. **Hash.** Each report is turned into canonical JSON (keys sorted, no spaces, `src/lib/report/canonical-json.ts`) and its SHA-256 is computed. The hash is shown on the report page, next to a link to the raw JSON (`/api/report/{id}`).
+2. **Registration.** On the report page, **Register on Solana (devnet)** writes the hash in a transaction with a single [SPL Memo](https://spl.solana.com/memo) instruction (program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`). The memo text is `DAMMA claimcheck v1 <sha256>`.
+   - **Two signers: requested by the user, issued by DAMMA.** The DAMMA issuer pays the fee and signs on the server. Its key is kept only in the host's environment settings, never in the code. The user's DAMMA Wallet co-signs in the browser: a devnet key pair kept in that browser, with no funds needed.
+   - **Checks before sending.** The server takes the hash from its database, never from the browser. It only sends a transaction with one memo carrying this report's hash, paid by the issuer and with both signatures valid.
+   - **Devnet only.** A mainnet RPC is refused.
+   - **Stored apart.** The registration is saved in its own table, so registering never changes the hash it registers.
+   - **Cost.** 10,000 lamports (0.00001 SOL) per registration on devnet, the base fee for two signatures. Limited to 5 per network per hour and 50 a day in total.
+3. **Check it yourself.** You need the report's JSON and the transaction signature, both shown on the report page.
+   - **In a browser:** open `/verify?id=<report id>` (link **Verify it yourself** on the report). The page reads the transaction straight from Solana devnet's public RPC, not from DAMMA, recomputes the SHA-256 in the browser and compares.
+   - **In a terminal:**
+
+     ```bash
+     npm run verify -- https://<host>/api/report/<id> <signature> 36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W
+     ```
+
+     It exits with code 0 when every check passes and 1 when one fails. Change one character of the report and the hash check fails.
+
+| | |
+|---|---|
+| DAMMA issuer (devnet) | [`36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W`](https://explorer.solana.com/address/36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W?cluster=devnet) |
+| Example registration (13 Dec 2026) | [`54EdDkjQ…dp7KYxi`](https://explorer.solana.com/tx/54EdDkjQEoSgWTxAxfWTcA5JHHnR3aFKzxM4cRDG9eJ7GHGZwK7XwrJMmBPwhBUw1LRfDy1Wk1qNiwti8dp7KYxi?cluster=devnet) |
+| Memo of the example | `DAMMA claimcheck v1 0568bffeb620ac11b2fd5058bd4fe677dc1802486d559041a91e90b564965462` |
+
+What `npm run verify` printed for the example:
+
+```
+OK   Transaction confirmed on Solana devnet
+OK   It carries one DAMMA memo
+OK   The memo hash equals the SHA-256 of this report
+OK   Issued (paid and signed) by DAMMA
+VERIFIED: this report is the one registered on Solana devnet.
+```
+
+The same report with "250" changed to "260" fails the third check (`NOT VERIFIED`).
+
+Code: `src/lib/solana/register.ts` (build, check and confirm the transaction), `src/app/api/register/route.ts`, `src/components/RegisterPanel.tsx`, `src/lib/solana/verify.ts`, `src/app/verify/page.tsx` and `scripts/verify.ts`. To run your own issuer: `npm run issuer:new` writes a new key to `.env.local` without printing it. Then fund the printed address at [faucet.solana.com](https://faucet.solana.com) (devnet).
+
+Not built yet: NFT of the report.
 
 ## Screenshots
 
@@ -99,11 +135,11 @@ Still to add:
 - [ ] Public report page (`/report/{id}`) for a crypto article
 - [ ] Brazilian market block in a report
 - [ ] `/post` result
-- [ ] Solana registration with the Explorer link
+- [ ] Solana registration with the Explorer link, and `/verify` showing the report matches
 
 ## Test results
 
-- Unit tests: `npm test`, **174 of 174 passing** (13/12/2026). They use synthetic inputs and never call the network.
+- Unit tests: `npm test`, **182 of 182 passing** (13/12/2026, after the Solana registration and verification). They use synthetic inputs and never call the network.
 - Golden cases (real and synthetic texts with fixed expectations): see [Golden cases](#golden-cases-casos-ouro) and the Portuguese guide.
 - Real runs on 12 and 13/12/2026 (texts kept outside this repository, copyright): crypto article (BSC News, WIF/BONK) 7 of 8 claims confirmed, 1 volume differs from CoinGecko; Brazilian article (Seu Dinheiro, Ibovespa week of 7 to 11/12/2026) 20 numbers, 9 confirmed including Selic 13.75%, 1 inaccurate (Ibovespa close written 1,000 points off), 2 differ from the source the text cites, 8 inconclusive (10 assets per report on the free data plan).
 
