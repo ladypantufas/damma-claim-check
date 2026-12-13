@@ -66,15 +66,18 @@ const minutes = (s: number) => Math.max(1, Math.ceil(s / 60));
 /**
  * Counts this request. Returns a 429 Response when over the limit, or null to go on.
  * If the database fails, the request goes on (the demo must not fall because of the counter).
+ * The headers are read before the try: during the build Next.js throws from request.headers to mark
+ * the route as dynamic, and that signal must reach Next.js, not the catch below.
  */
 export async function rateLimit(request: Request, bucket: Bucket, now = Date.now()): Promise<Response | null> {
   if (process.env.RATE_LIMIT?.trim().toLowerCase() === "off") return null;
   const rule = RULES[bucket];
   const t = Math.floor(now / 1000);
+  const ip = hashIp(clientIp(request));
   try {
     const start = t - (t % rule.windowSeconds);
     const end = start + rule.windowSeconds;
-    const n = await bump(`${bucket}:ip:${hashIp(clientIp(request))}:${start}`, end);
+    const n = await bump(`${bucket}:ip:${ip}:${start}`, end);
     if (n > rule.perIp) {
       return tooMany(end - t, `Too many requests from your network: at most ${rule.perIp} per ${minutes(rule.windowSeconds)} minutes here. Try again in ${minutes(end - t)} minutes.`);
     }
