@@ -4,8 +4,9 @@ import Link from "next/link";
 
 const sections = [
   {
-    title: "News",
-    body: "Posts and news about the tokens on your watchlist, each with a verification badge and a public report.",
+    title: "Open the demo wallet",
+    body: "A demo wallet with a News tab of real public posts. Reply @damma to any post and get a report you can verify on Solana.",
+    href: "/wallet",
   },
   {
     title: "Check a text",
