@@ -11,6 +11,8 @@ export interface Db {
   kind: "sqlite" | "postgres";
   run(sql: string, params?: unknown[]): Promise<void>;
   all<T>(sql: string, params?: unknown[]): Promise<T[]>;
+  /** Runs all statements in one transaction: either all are saved or none is. */
+  batch(statements: [string, unknown[]][]): Promise<void>;
 }
 
 const SCHEMA = [
@@ -65,6 +67,9 @@ async function open(): Promise<Db> {
         await sql.query(toPg(q), p);
       },
       all: async <T,>(q: string, p: unknown[] = []) => (await sql.query(toPg(q), p)) as T[],
+      batch: async (list) => {
+        if (list.length) await sql.transaction(list.map(([q, p]) => sql.query(toPg(q), p)));
+      },
     };
   } else {
     const { DatabaseSync } = await import("node:sqlite");
@@ -77,6 +82,16 @@ async function open(): Promise<Db> {
         s.prepare(q).run(...(p as never[]));
       },
       all: async <T,>(q: string, p: unknown[] = []) => s.prepare(q).all(...(p as never[])) as T[],
+      batch: async (list) => {
+        s.exec("BEGIN");
+        try {
+          for (const [q, p] of list) s.prepare(q).run(...(p as never[]));
+          s.exec("COMMIT");
+        } catch (e) {
+          s.exec("ROLLBACK");
+          throw e;
+        }
+      },
     };
   }
   for (const q of SCHEMA) await db.run(db.kind === "sqlite" ? q.replace("DOUBLE PRECISION", "REAL") : q);

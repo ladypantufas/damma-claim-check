@@ -45,23 +45,23 @@ export async function findReportByInput(hash: string): Promise<StoredReport | nu
 export async function saveReport(r: StoredReport, hash: string, topicBlock = "news"): Promise<void> {
   const db = await getDb();
   const rep = r.report;
-  await db.run(
-    "INSERT INTO reports (report_id, input_hash, created_at, published_at, outlet, author_handle, topic_block, sha256, report_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [rep.report_id, hash, rep.created_at, rep.input.published_at, outletOf(rep.input.article_url), rep.input.author_handle?.toLowerCase() ?? null, topicBlock, r.sha256, JSON.stringify(rep)],
-  );
+  const CLAIM_SQL =
+    "INSERT INTO claims (report_id, claim_id, metric, claimed_value, verdict, evidence_strength, found_by_models, edited_in_review, token_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+  const statements: [string, unknown[]][] = [
+    [
+      "INSERT INTO reports (report_id, input_hash, created_at, published_at, outlet, author_handle, topic_block, sha256, report_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [rep.report_id, hash, rep.created_at, rep.input.published_at, outletOf(rep.input.article_url), rep.input.author_handle?.toLowerCase() ?? null, topicBlock, r.sha256, JSON.stringify(rep)],
+    ],
+  ];
   for (const c of rep.steps.step5_cross_check.claims) {
-    await db.run(
-      "INSERT INTO claims (report_id, claim_id, metric, claimed_value, verdict, evidence_strength, found_by_models, edited_in_review, token_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [rep.report_id, c.id, c.metric, c.claimed_value, c.verdict, c.evidence_strength, c.found_by_models?.length ?? 0, c.edited_in_review ? 1 : 0, c.token?.coingecko_id ?? c.contract_address ?? null],
-    );
+    statements.push([CLAIM_SQL, [rep.report_id, c.id, c.metric, c.claimed_value, c.verdict, c.evidence_strength, c.found_by_models?.length ?? 0, c.edited_in_review ? 1 : 0, c.token?.coingecko_id ?? c.contract_address ?? null]]);
   }
   // Brazilian market numbers count in the track record too (approved 12/12/2026). Found by rules, so 0 models.
   for (const [i, c] of (rep.steps.step4_br_market_block?.claims ?? []).entries()) {
-    await db.run(
-      "INSERT INTO claims (report_id, claim_id, metric, claimed_value, verdict, evidence_strength, found_by_models, edited_in_review, token_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [rep.report_id, `br${i + 1}`, c.metric, c.claimed_value, c.verdict, c.evidence_strength, 0, 0, c.asset],
-    );
+    statements.push([CLAIM_SQL, [rep.report_id, `br${i + 1}`, c.metric, c.claimed_value, c.verdict, c.evidence_strength, 0, 0, c.asset]]);
   }
+  // One transaction (13/12/2026): a failure halfway never leaves a report without its claims.
+  await db.batch(statements);
 }
 
 export async function loadReport(id: string): Promise<StoredReport | null> {

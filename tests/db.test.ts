@@ -38,3 +38,11 @@ test("track record counts earlier reports per outlet and author, excluding the c
   assert.equal(self.earlier_reports, 0);
   assert.match(trackRecordText(self), /^No earlier reports/);
 });
+
+test("batch is all or nothing: a failing statement saves none of the batch", async () => {
+  const db = await getDb();
+  const sql = "INSERT INTO claims (report_id, claim_id, metric, claimed_value, verdict, evidence_strength, found_by_models, edited_in_review, token_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+  const row = ["batch-test", "c1", "price", 1, "confirmed", null, 0, 0, null];
+  await assert.rejects(db.batch([[sql, row], [sql, row]])); // same primary key twice
+  assert.equal((await db.all("SELECT * FROM claims WHERE report_id = ?", ["batch-test"])).length, 0);
+});
