@@ -16,13 +16,16 @@ export interface SinceClaim {
   since: string;
 }
 
+export type PhraseKind = "promotional" | "urgency" | "guarantee";
+
 export interface PromoPhrase {
   quote: string;
   words: string[];
+  kinds: PhraseKind[];
 }
 
 const MULT: Record<string, number> = { K: 1e3, M: 1e6, MM: 1e6, MI: 1e6, B: 1e9, BI: 1e9, BN: 1e9 };
-const money = (num: string, mult: string | undefined) => {
+export const money = (num: string, mult: string | undefined) => {
   const n = Number(num.replace(/,/g, ""));
   return Math.round(n * (mult ? MULT[mult.toUpperCase()] ?? 1 : 1) * 100) / 100;
 };
@@ -57,22 +60,36 @@ export function sinceClaims(text: string): SinceClaim[] {
 }
 
 // Fixed list, English and Portuguese. Promotional judgments: never rated, never "checked".
-export const PROMO_WORDS = [
-  "legitimate", "legit", "safe", "definitely safe", "100% safe", "guaranteed", "no risk", "risk-free", "can't lose",
-  "to the moon", "moon", "gem", "hidden gem", "next 100x", "100x", "1000x", "10x", "huge potential", "don't miss",
-  "last chance", "early", "great execution", "real community", "trusted", "scam-free", "rug-proof", "deserves",
-  "seguro", "garantido", "sem risco", "não perca", "joia", "legítimo", "confiável", "vai explodir", "imperdível",
-];
+export const PHRASE_WORDS: Record<PhraseKind, string[]> = {
+  promotional: [
+    "legitimate", "legit", "safe", "definitely safe", "trusted", "scam-free", "rug-proof", "to the moon", "moon", "gem", "hidden gem",
+    "next 100x", "100x", "1000x", "10x", "huge potential", "early", "great execution", "real community", "deserves",
+    "seguro", "legítimo", "confiável", "joia", "vai explodir",
+  ],
+  urgency: [
+    "don't miss", "dont miss", "last chance", "last hours", "only today", "hurry", "before it's too late", "now or never", "claim now", "buy now",
+    "não perca", "últimas horas", "só hoje", "corra", "imperdível", "compre agora", "última chance",
+  ],
+  guarantee: [
+    "guaranteed", "guaranteed profit", "no risk", "risk-free", "can't lose", "cant lose", "100% safe", "sure thing", "passive income",
+    "garantido", "lucro garantido", "sem risco", "não tem como perder", "renda passiva",
+  ],
+};
+export const PROMO_WORDS = Object.values(PHRASE_WORDS).flat();
 
-/** Sentences with promotional words, copied from the text. */
+const hasWord = (lower: string, w: string) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\p{L}]|$)`, "u").test(lower);
+
+/** Sentences with promotional, urgency or guarantee words, copied from the text. */
 export function promoPhrases(text: string): PromoPhrase[] {
   const out: PromoPhrase[] = [];
   for (const s of text.split(/(?<=[.!?\n])\s+|\s+[—–]\s*|[—–]/)) {
     const lower = s.toLowerCase();
-    const words = PROMO_WORDS.filter((w) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\p{L}]|$)`, "u").test(lower));
+    const words = PROMO_WORDS.filter((w) => hasWord(lower, w));
     // "definitely safe" already covers "safe".
-    const kept = words.filter((w) => !words.some((o) => o !== w && o.includes(w)));
-    if (kept.length) out.push({ quote: s.trim(), words: kept });
+    const kept = [...new Set(words.filter((w) => !words.some((o) => o !== w && o.includes(w))))];
+    if (!kept.length) continue;
+    const kinds = (Object.keys(PHRASE_WORDS) as PhraseKind[]).filter((k) => kept.some((w) => PHRASE_WORDS[k].includes(w)));
+    out.push({ quote: s.trim(), words: kept, kinds });
   }
   return out;
 }

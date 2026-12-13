@@ -3,7 +3,7 @@
 // Check a post: paste a short post of any asset (insider trades, stocks, crypto).
 // Rules and public data only; the result shows here, with its SHA-256.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { PostReport, Verdict } from "@/lib/post/check";
 
@@ -20,17 +20,29 @@ export default function PostPage() {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [r, setR] = useState<PostReport | null>(null);
+  const [r, setR] = useState<(PostReport & { saved?: boolean }) | null>(null);
+  const [author, setAuthor] = useState("");
+
+  // A saved report opens by its link: /post?id=<report id>.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("id");
+    if (!id) return;
+    fetch(`/api/post?id=${encodeURIComponent(id)}`)
+      .then((res) => res.json())
+      .then((d) => (d.error ? setError(d.error) : (setR(d), setText(d.text), setAuthor(d.author_handle ? `@${d.author_handle}` : ""))))
+      .catch((e) => setError((e as Error).message));
+  }, []);
 
   async function run() {
     setLoading(true);
     setError(null);
     setR(null);
     try {
-      const res = await fetch("/api/post", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+      const res = await fetch("/api/post", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, author_handle: author || null }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-      setR(data as PostReport);
+      setR(data);
+      if (data.saved) window.history.replaceState(null, "", `/post?id=${data.report_id}`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -52,6 +64,10 @@ export default function PostPage() {
 
         <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} maxLength={3000} placeholder="Paste the post here" className="w-full rounded-lg border border-line p-3" />
+          <label className="text-sm">
+            Author handle (optional): if it is the project&apos;s own account, the report says so
+            <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="@handle" className="mt-1 w-full rounded-lg border border-line bg-card px-2 py-1 text-sm" />
+          </label>
           <button onClick={run} disabled={loading || !text.trim()} className="self-start rounded-full bg-accent px-5 py-2 font-medium text-white disabled:opacity-50">
             {loading ? "Checking..." : "Check with DAMMA"}
           </button>
@@ -111,6 +127,50 @@ export default function PostPage() {
               </section>
             )}
 
+            {r.market_claims?.length > 0 && (
+              <section className="flex flex-col gap-2">
+                <h2 className="text-lg font-semibold">Market numbers in the post</h2>
+                {r.market_claims.map((c) => (
+                  <div key={c.id} className="rounded-xl border border-line bg-card p-4 text-sm">
+                    <span className={`rounded-full px-3 py-0.5 text-xs font-medium ${c.verdict === "confirmed" ? VERDICT.consistent.cls : c.verdict === "inconclusive" ? VERDICT.not_checked.cls : VERDICT.inaccurate.cls}`}>
+                      {c.verdict === "confirmed" ? "Matches CoinGecko" : c.verdict === "inconclusive" ? "Inconclusive" : "Differs from CoinGecko"}
+                    </span>
+                    <p className="mt-2 italic">&ldquo;{c.quote}&rdquo;</p>
+                    <p className="mt-1 text-ink-soft">{c.metric}: claimed {money(c.claimed_value)}, CoinGecko {money(c.coingecko_value_at_publication)}. {c.explanation}</p>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {r.targets?.length > 0 && (
+              <section className="flex flex-col gap-2">
+                <h2 className="text-lg font-semibold">Price targets (predictions)</h2>
+                <p className="text-sm text-ink-soft">A target cannot be confirmed or denied today. It is recorded with today&apos;s price, to be compared at its deadline.</p>
+                {r.targets.map((t) => (
+                  <div key={t.quote} className="rounded-xl border border-line bg-card p-4 text-sm">
+                    <p className="italic">&ldquo;{t.quote}&rdquo;</p>
+                    <p className="mt-1 text-ink-soft">
+                      Target {money(t.target)} for ${t.ticker} · deadline {t.deadline ?? "not given"}{t.deadline_text ? ` ("${t.deadline_text}")` : ""} · price at the check {money(t.price_at_check_usd)}
+                    </p>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {(r.risk_signals?.length > 0 || r.conflict_of_interest) && (
+              <section className="rounded-2xl border border-line bg-card p-5 text-sm">
+                <h2 className="text-lg font-semibold">Sources, author and risk signals</h2>
+                <ul className="list-disc pl-5">
+                  {r.conflict_of_interest?.interested_source && <li className="text-warn">Interested source: {r.conflict_of_interest.interested_source}</li>}
+                  <li>
+                    Conflict of interest: {r.conflict_of_interest?.status === "declared" ? `declared (${r.conflict_of_interest.disclosures.map((d) => d.kind.replace(/_/g, " ")).join(", ")})` : r.conflict_of_interest?.status === "not_declared" ? "the post does not say whether the author holds or was paid to promote it" : "not applicable"}.
+                  </li>
+                  {r.risk_signals?.map((s) => <li key={s.ticker + s.signal}>${s.ticker}: {s.detail}</li>)}
+                </ul>
+                <p className="mt-2 text-xs text-ink-soft">Signals, not verdicts. Thresholds (pool under 30 days, liquidity under $100,000) are estimates.</p>
+              </section>
+            )}
+
             {r.links.length > 0 && (
               <section className="rounded-2xl border border-line bg-card p-5 text-sm">
                 <h2 className="text-lg font-semibold">Links in the post</h2>
@@ -120,12 +180,12 @@ export default function PostPage() {
 
             {r.promotional.length > 0 && (
               <section className="flex flex-col gap-2">
-                <h2 className="text-lg font-semibold">Promotional language, no source</h2>
+                <h2 className="text-lg font-semibold">Promotional, urgency and guarantee language, no source</h2>
                 <p className="text-sm text-ink-soft">Judgments like these cannot be checked, so they are never rated.</p>
                 {r.promotional.map((p) => (
                   <div key={p.quote} className="rounded-xl border border-line bg-card p-4 text-sm">
                     <p className="italic">&ldquo;{p.quote}&rdquo;</p>
-                    <p className="mt-1 text-ink-soft">Words: {p.words.join(", ")}</p>
+                    <p className="mt-1 text-ink-soft">{(p.kinds ?? []).join(" · ")}: {p.words.join(", ")}</p>
                   </div>
                 ))}
               </section>
@@ -138,11 +198,11 @@ export default function PostPage() {
               </section>
             )}
 
-            {!r.filing && !r.stock_claims.length && !r.tokens.length && !r.promotional.length && (
+            {!r.filing && !r.stock_claims.length && !r.tokens.length && !r.promotional.length && !r.market_claims?.length && !r.targets?.length && (
               <p className="rounded-2xl border border-line bg-card p-5 text-ink-soft">Nothing in this post that DAMMA can check in this version.</p>
             )}
 
-            <p className="font-mono text-xs text-ink-soft">Checked {r.created_at} · {r.version} · SHA-256 {r.sha256} · {r.data_sources.length} data queries</p>
+            <p className="font-mono text-xs text-ink-soft">Report {r.report_id}{r.saved ? "" : " (not saved)"} · checked {r.created_at} · {r.version} · SHA-256 {r.sha256} · {r.data_sources.length} data queries</p>
           </>
         )}
       </main>

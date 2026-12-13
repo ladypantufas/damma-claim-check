@@ -5,15 +5,22 @@
 // - Promotional words: a fixed list, never rated.
 // The article flow (/check) is not touched.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { canonicalJson } from "../report/canonical";
 import { dailyCloses, type DailyClose } from "../market-br/sources";
 import { companyForTicker, filingAndPrevious, findAccession, holdingsOf, type Filing13F, type Holding } from "../sec/edgar";
 import { searchToken, type TokenSearch } from "../coingecko/search";
 import { resolveToken, getMarketAt, type DataSource } from "../coingecko/market";
 import { cryptoMentions, linksIn, promoPhrases, sinceClaims, tradeClaims, type PromoPhrase } from "./parse";
+import { marketNumbers, priceTargets, type PriceTarget } from "./signals";
+import { checkClaim, type CheckedClaim } from "../check/engine";
+import { checkConflictOfInterest, type ConflictResult } from "../provenance/disclosures";
+import { cleanTwitterHandle } from "../coingecko/market";
 
-export const POST_CHECK_VERSION = "damma-postcheck-v1";
+export const POST_CHECK_VERSION = "damma-postcheck-v2";
+/** Risk signals for a token (ESTIMATES, chosen for the demo 13/12/2026): never a verdict. */
+export const NEW_POOL_DAYS = 30;
+export const LOW_LIQUIDITY_USD = 100_000;
 /** A trade value within 2% of the 13F estimate counts as consistent (rounding of prices). */
 export const TRADE_TOLERANCE = 0.02;
 /** A "since" move within 0.5 percentage point counts as consistent. */
@@ -30,7 +37,9 @@ export interface CheckedItem {
 }
 
 export interface PostReport {
+  report_id: string;
   version: string;
+  author_handle: string | null;
   created_at: string;
   text: string;
   filing: { accession: string; filer: string; form: string; period: string; filing_date: string; previous_period: string | null; days_after_quarter_end: number; url: string } | null;
@@ -38,6 +47,12 @@ export interface PostReport {
   tokens: (TokenSearch & { official: { websites: string[]; twitter: string | null } | null; price_now_usd: number | null; price_at: string | null })[];
   links: { url: string; official_match: boolean | null }[];
   promotional: PromoPhrase[];
+  /** Numbers about a token in the post, checked against CoinGecko at the time of the check. */
+  market_claims: CheckedClaim[];
+  /** Price targets: predictions, never rated. Recorded with the price at the check, to compare at the deadline. */
+  targets: (PriceTarget & { price_at_check_usd: number | null; checked_at: string })[];
+  risk_signals: { ticker: string; signal: "new_pool" | "low_liquidity" | "unlisted"; detail: string }[];
+  conflict_of_interest: ConflictResult & { interested_source: string | null };
   notes: string[];
   data_sources: DataSource[];
   sha256: string;
@@ -54,7 +69,9 @@ interface Deps {
   search?: typeof searchToken;
   resolve?: typeof resolveToken;
   market?: typeof getMarketAt;
+  check?: typeof checkClaim;
   now?: () => Date;
+  id?: () => string;
 }
 
 /** Trade claim against two 13F filings. The 13F has no trade prices: the value is the change in shares at the quarter-end price, an ESTIMATE. */
@@ -101,8 +118,9 @@ export function checkTrade(
     : { quote: claim.quote, verdict: "inaccurate", detail: `Differs from the 13F by ${(diff * 100).toFixed(1)}%: ${how}`, data: dataOut };
 }
 
-export async function checkPost(text: string, deps: Deps = {}): Promise<PostReport> {
-  const { filings = filingAndPrevious, company = companyForTicker, closes = dailyCloses, search = searchToken, resolve = resolveToken, market = getMarketAt, now = () => new Date() } = deps;
+export async function checkPost(text: string, deps: Deps = {}, authorHandle: string | null = null): Promise<PostReport> {
+  const { filings = filingAndPrevious, company = companyForTicker, closes = dailyCloses, search = searchToken, resolve = resolveToken, market = getMarketAt, check = checkClaim, now = () => new Date(), id = randomUUID } = deps;
+  const author = cleanTwitterHandle(authorHandle);
   const createdAt = now().toISOString();
   const notes: string[] = [];
   const sources: DataSource[] = [];
@@ -226,7 +244,56 @@ export async function checkPost(text: string, deps: Deps = {}): Promise<PostRepo
     notes.push("The post says the project has an official website, X account or Telegram but gives no link, so there is nothing to compare. The official links CoinGecko lists are shown with the token.");
   }
 
+  // 5. Market numbers about an identified token (price, market cap, volume, liquidity), at the time of the check.
+  const known = tokens.filter((t) => t.token);
+  const market_claims: CheckedClaim[] = [];
+  for (const [i, n] of marketNumbers(text, known.map((t) => t.ticker)).entries()) {
+    const t = known.find((k) => k.ticker === n.ticker)!;
+    const claim = {
+      id: `m${i + 1}`, quote: n.quote, token_mention: `$${n.ticker}`, contract_address: t.token!.ref, metric: n.metric,
+      claimed_value: n.claimed_value, qualifier: n.qualifier, unit: "USD" as const, period: n.metric === "volume_24h" ? "24h" : null, claim_time: null,
+    };
+    try {
+      const r = await check(claim, createdAt);
+      market_claims.push(r);
+      sources.push(...r.data_sources);
+    } catch (e) {
+      notes.push(`"${n.quote}" not checked: ${(e as Error).message}`);
+    }
+  }
+  if (market_claims.length) notes.push("The post has no publication time: its market numbers are compared with CoinGecko at the time of the check.");
+
+  // 6. Price targets: recorded with today's price, never rated (compared at the deadline in a later version).
+  const targets = priceTargets(text, tokens.map((t) => t.ticker), now()).map((p) => ({
+    ...p,
+    price_at_check_usd: tokens.find((t) => t.ticker === p.ticker)?.price_now_usd ?? null,
+    checked_at: createdAt,
+  }));
+
+  // 7. Risk signals for unlisted tokens: pool age and liquidity (CoinGecko onchain). Signals, not verdicts.
+  const risk_signals: PostReport["risk_signals"] = [];
+  for (const t of known) {
+    const c = t.token!;
+    if (c.kind !== "onchain") continue;
+    risk_signals.push({ ticker: t.ticker, signal: "unlisted", detail: "Not listed as a coin on CoinGecko: only tracked through DEX pools." });
+    if (c.pool_created_at) {
+      const age = days(c.pool_created_at, createdAt);
+      if (age < NEW_POOL_DAYS) risk_signals.push({ ticker: t.ticker, signal: "new_pool", detail: `Its main pool was created ${age} day(s) ago (${c.pool_created_at.slice(0, 10)}).` });
+    }
+    if (c.liquidity_usd !== null && c.liquidity_usd < LOW_LIQUIDITY_USD) {
+      risk_signals.push({ ticker: t.ticker, signal: "low_liquidity", detail: `Pool liquidity $${Math.round(c.liquidity_usd).toLocaleString("en")}: a large sale can move the price a lot.` });
+    }
+  }
+
+  // 8. Conflict of interest: the article phrase list, plus "the author is the project's own account".
+  const coi = checkConflictOfInterest(text, tokens.length > 0 || trades.length > 0);
+  const own = author ? known.find((t) => t.official?.twitter?.toLowerCase() === author.toLowerCase()) : undefined;
+  const conflict_of_interest = { ...coi, interested_source: own ? `@${author} is the official X account of ${own.ticker} on CoinGecko: the project talking about itself.` : null };
+
   const promotional = promoPhrases(text);
-  const body = { version: POST_CHECK_VERSION, created_at: createdAt, text, filing, stock_claims, tokens, links, promotional, notes, data_sources: sources };
+  const body = {
+    report_id: id(), version: POST_CHECK_VERSION, author_handle: author, created_at: createdAt, text, filing, stock_claims, tokens, links, promotional,
+    market_claims, targets, risk_signals, conflict_of_interest, notes, data_sources: sources,
+  };
   return { ...body, sha256: createHash("sha256").update(canonicalJson(body)).digest("hex") };
 }

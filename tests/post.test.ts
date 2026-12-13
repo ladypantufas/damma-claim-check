@@ -76,3 +76,29 @@ test("post: ambiguous ticker is never resolved by guessing", async () => {
   assert.deepEqual(r.promotional.map((p) => p.words), [["to the moon"]]);
 });
 
+
+test("signals: market numbers, targets with deadline, urgency and guarantee", async () => {
+  const { marketNumbers, priceTargets, deadlineOf } = await import("../src/lib/post/signals");
+  const now = new Date("2026-12-13T12:00:00Z");
+  assert.deepEqual(marketNumbers("$CAC market cap over $2M and liquidity $50k. $SOL to $300 by March", ["CAC", "SOL"]).map((m) => [m.ticker, m.metric, m.claimed_value, m.qualifier]), [
+    ["CAC", "market_cap", 2e6, "at_least"], ["CAC", "pool_liquidity", 50e3, "exact"],
+  ]); // the target is not a market number
+  assert.deepEqual(priceTargets("$SOL to $300 by March, trust me", ["SOL"], now).map((t) => [t.ticker, t.target, t.deadline]), [["SOL", 300, "2027-03-31"]]);
+  assert.deepEqual(priceTargets("BTC vai a 200k até dezembro de 2027", ["BTC"], now).map((t) => [t.target, t.deadline]), [[200000, "2027-12-31"]]);
+  assert.equal(deadlineOf("soon", now), null);
+  assert.deepEqual(promoPhrases("Last chance! Guaranteed profit, no risk").map((p) => p.kinds), [["urgency"], ["guarantee"]]);
+});
+
+test("post: the project's own account is an interested source; unlisted new pool is a signal", async () => {
+  const r = await checkPost("Cyber Agent Cash ($CAC) market cap over $2M", {
+    search: async (ticker, name) => ({ ticker, name, status: "identified", token: { ref: "ADDR", name: "CAC", symbol: "CAC", kind: "onchain", liquidity_usd: 13791, volume_24h_usd: 1045, pool_created_at: "2026-12-01T00:00:00Z" }, candidates: [], how: "one", data_sources: [] }),
+    resolve: async () => ({ contract_address: "ADDR", kind: "onchain", coingecko_id: null, name: "CAC", symbol: "CAC", official_twitter: "cyberagentcash", official_websites: [], sources: [] }),
+    market: async () => { throw new Error("offline"); },
+    check: async (c) => ({ ...c, verdict: "inaccurate", inconclusive_reason: null, difference: "-", explanation: "x", evidence_strength: "concludes", evidence_note: null, data_gap_seconds: 0, checked_at_time: null, coingecko_value_at_publication: 1e6, coingecko_range_at_publication: null, coingecko_value_now: null, token: null, data_sources: [] }) as never,
+    now: () => new Date("2026-12-13T12:00:00Z"),
+  }, "@CyberAgentCash");
+  assert.match(r.conflict_of_interest.interested_source ?? "", /official X account of CAC/);
+  assert.deepEqual(r.risk_signals.map((s) => s.signal), ["unlisted", "new_pool", "low_liquidity"]);
+  assert.equal(r.market_claims[0].metric, "market_cap");
+  assert.equal(r.market_claims[0].contract_address, "ADDR");
+});

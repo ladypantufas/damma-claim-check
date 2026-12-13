@@ -14,6 +14,8 @@ export interface TokenCandidate {
   liquidity_usd: number | null;
   volume_24h_usd: number | null;
   market_cap_rank?: number | null;
+  /** Unlisted tokens: when the deepest pool was created (CoinGecko onchain). */
+  pool_created_at?: string | null;
 }
 
 export interface TokenSearch {
@@ -28,7 +30,7 @@ export interface TokenSearch {
 
 interface CoinsSearch { coins: { id: string; name: string; symbol: string; market_cap_rank: number | null }[] }
 interface PoolsSearch {
-  data: { attributes: { name: string; reserve_in_usd: string | null; volume_usd?: { h24?: string | null } }; relationships: { base_token: { data: { id: string } } } }[];
+  data: { attributes: { name: string; reserve_in_usd: string | null; pool_created_at?: string | null; volume_usd?: { h24?: string | null } }; relationships: { base_token: { data: { id: string } } } }[];
 }
 
 const src = (s: Sourced<unknown>): DataSource => ({ endpoint: s.endpoint, queried_at: s.queried_at });
@@ -59,7 +61,7 @@ export async function searchToken(ticker: string, name: string | null): Promise<
     const liq = num(p.attributes.reserve_in_usd);
     // Several pools of the same token: keep the deepest one.
     if (!prev || (liq ?? 0) > (prev.liquidity_usd ?? 0)) {
-      found.set(addr, { ref: addr, name: sym.trim(), symbol: T, kind: "onchain", liquidity_usd: liq, volume_24h_usd: num(p.attributes.volume_usd?.h24) });
+      found.set(addr, { ref: addr, name: sym.trim(), symbol: T, kind: "onchain", liquidity_usd: liq, volume_24h_usd: num(p.attributes.volume_usd?.h24), pool_created_at: p.attributes.pool_created_at ?? null });
     }
   }
   const candidates = [...found.values()].sort((a, b) => (b.liquidity_usd ?? 0) - (a.liquidity_usd ?? 0));
