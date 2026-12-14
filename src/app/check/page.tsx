@@ -249,8 +249,9 @@ export default function CheckPage() {
 
             {claims.length === 0 && (
               <p className="rounded-2xl border border-line bg-card p-5 text-ink-soft">
-                No numeric market claims found in this text.
-                {(meta?.not_checkable?.length ?? 0) > 0 && " You can still create the report: the statements below appear in it as opinions or predictions, never rated."}
+                No market number to check against price data in this text. The report still reads it: the journalistic
+                block lists its factual statements and says whether the text gives a source for each, and predictions
+                appear as opinions, never rated. Click &ldquo;Check and create report&rdquo; below.
               </p>
             )}
 
