@@ -7,6 +7,8 @@
   --ink-soft: #5b5566;
   --accent: #7f171d; /* DAMMA wine (Bianca, 14/12/2026) */
   --accent-soft: #f5e4e2;
+  --ok: #0f766e; /* result badges that match the data stay green */
+  --ok-soft: #d5ece9;
   --warn: #b45309;
   --warn-soft: #fdf0dc;
   --card: #ffffff;
@@ -22,6 +24,8 @@
   --color-ink-soft: var(--ink-soft);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-card: var(--card);

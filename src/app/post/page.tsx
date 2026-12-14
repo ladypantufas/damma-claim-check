@@ -12,7 +12,7 @@ import ReportNav from "@/components/ReportNav";
 import { reportTitle } from "@/lib/history";
 
 const VERDICT: Record<Verdict, { label: string; cls: string }> = {
-  consistent: { label: "Matches the data", cls: "bg-accent-soft text-accent" },
+  consistent: { label: "Matches the data", cls: "bg-ok-soft text-ok" },
   inaccurate: { label: "Differs from the data", cls: "bg-warn-soft text-warn" },
   imprecise: { label: "Imprecise", cls: "bg-warn-soft text-warn" },
   misleading: { label: "Misleading", cls: "bg-warn-soft text-warn" },

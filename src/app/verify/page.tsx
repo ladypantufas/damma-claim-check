@@ -82,13 +82,13 @@ export default function VerifyPage() {
 
         {result && (
           <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5 text-sm">
-            <h2 className={`text-lg font-semibold ${result.ok ? "text-accent" : "text-warn"}`}>
+            <h2 className={`text-lg font-semibold ${result.ok ? "text-ok" : "text-warn"}`}>
               {result.ok ? "Verified: this is the report registered on Solana" : "Not verified"}
             </h2>
             <ul className="flex flex-col gap-2">
               {result.checks.map((c) => (
                 <li key={c.id}>
-                  <span className={c.ok ? "text-accent" : "text-warn"}>{c.ok ? "✓" : "✗"}</span> {c.label}
+                  <span className={c.ok ? "text-ok" : "text-warn"}>{c.ok ? "✓" : "✗"}</span> {c.label}
                   <p className="font-mono text-xs break-all text-ink-soft">{c.detail}</p>
                 </li>
               ))}
