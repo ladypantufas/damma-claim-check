@@ -50,6 +50,8 @@ Keys and settings (server-side only, never commit them; every line is explained 
 | `DATABASE_URL` | Neon Postgres for hosting; empty = local SQLite |
 | `RATE_LIMIT` | Per-IP limit on routes that spend quota (on by default) |
 
+Deploy: until the repository is connected to the Vercel project, the live site is updated from a local folder linked to it with `npm run deploy`. It publishes only when the folder is on `main`, equals GitHub, has nothing uncommitted and the tests pass (`npm run deploy -- --check` runs the checks and publishes nothing).
+
 The Banco Central SGS API needs no key. Behind an HTTPS proxy, start Node with `NODE_USE_ENV_PROXY=1`.
 
 ### Database (Neon Postgres)
