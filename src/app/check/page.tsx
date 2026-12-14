@@ -4,9 +4,9 @@
 // Then steps 2 to 6 run on the server and the report page opens.
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { METRICS, QUALIFIERS, expectedUnit, type Claim, type Metric, type Qualifier, type RejectedClaim } from "@/lib/claims/schema";
+import { DammaLogo } from "@/components/DammaLogo";
 
 const METRIC_LABEL: Record<Metric, string> = {
   price: "Price (USD)",
@@ -154,9 +154,7 @@ export default function CheckPage() {
     <div className="flex flex-1 flex-col">
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 py-10">
         <header className="flex flex-col gap-2">
-          <Link href="/" className="font-mono text-xs uppercase tracking-[0.2em] text-accent">
-            DAMMA Wallet
-          </Link>
+          <DammaLogo />
           <h1 className="text-3xl font-semibold">Check a text</h1>
           <p className="text-ink-soft">
             Give the link of an article in English or Portuguese, or paste its text. We find its numeric market

@@ -4,13 +4,13 @@
 // Presentation only: everything shown is derived from the stored report JSON.
 
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { loadReport } from "@/lib/report/store";
 import { isPostReport } from "@/lib/post/store";
 import type { StoredReport } from "@/lib/report/build";
 import { divergenceText } from "@/lib/market-br/check";
 import RegisterPanel from "@/components/RegisterPanel";
+import { DammaLogo } from "@/components/DammaLogo";
 
 type Report = StoredReport["report"];
 type CheckedClaim = Report["steps"]["step5_cross_check"]["claims"][number];
@@ -164,7 +164,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
     <div className="flex flex-1 flex-col">
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
         <header className="flex flex-col gap-2">
-          <Link href="/" className="font-mono text-xs uppercase tracking-[0.2em] text-accent">DAMMA Claim Check</Link>
+          <DammaLogo />
           <h1 className="text-3xl font-semibold">Claim check report</h1>
           <p className="text-ink-soft">
             This report checks the market numbers in a text against CoinGecko data at the time it was published. It

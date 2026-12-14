@@ -5,8 +5,8 @@
 // JSON and the signature, and both can be pasted from anywhere instead.
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { isSignature, verifyReport, type OnChain, type Verdict } from "@/lib/solana/verify";
+import { DammaLogo } from "@/components/DammaLogo";
 
 const input = "w-full rounded-lg border border-line bg-background px-3 py-2 text-sm font-mono";
 
@@ -53,9 +53,7 @@ export default function VerifyPage() {
     <div className="flex flex-1 flex-col">
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 py-10">
         <header className="flex flex-col gap-2">
-          <Link href="/" className="font-mono text-xs uppercase tracking-[0.2em] text-accent">
-            DAMMA Wallet
-          </Link>
+          <DammaLogo />
           <h1 className="text-3xl font-semibold">Verify a report on Solana</h1>
           <p className="text-ink-soft">
             The transaction is read straight from Solana devnet, not from DAMMA, and the SHA-256 of the report is
