@@ -9,14 +9,6 @@ import { useRouter } from "next/navigation";
 import { checkLink, checkPostText } from "@/lib/wallet/run";
 import { DammaLogo } from "@/components/DammaLogo";
 
-const STEPS = [
-  ["Integrity", "Was the text changed from the page it came from? (AI-generated content is not detected yet.)"],
-  ["Sources and authors", "Who said it, and do they have an interest in it?"],
-  ["Thematic module", "The rules of the field. Here: market claims, checked against CoinGecko, SEC filings and daily prices."],
-  ["Report", "Data, method and result, in plain language."],
-  ["On-chain record", "The report's SHA-256 is written on Solana, so anyone can verify it was never changed."],
-  ["Delivery", "A link anyone can open, inside any wallet or app."],
-];
 
 export default function DammaAccount() {
   const [ids, setIds] = useState<{ post: string | null; report: string | null }>({ post: null, report: null });
@@ -71,7 +63,7 @@ export default function DammaAccount() {
         )}
 
         <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
-          <h2 className="text-lg font-semibold">Check another link or post</h2>
+          <h2 className="text-lg font-semibold">New check</h2>
           <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={3} maxLength={3000} placeholder="Paste a news link (https://…) or the text of a post" className="w-full rounded-lg border border-line p-3 text-sm" />
           <button onClick={run} disabled={busy || !input.trim()} className="self-start rounded-full bg-accent px-5 py-2 font-medium text-white disabled:opacity-50">
             {busy ? "Checking…" : "Check with DAMMA"}
@@ -82,30 +74,6 @@ export default function DammaAccount() {
           </p>
         </section>
 
-        <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">What DAMMA does</h2>
-          <p className="text-ink-soft">
-            DAMMA analyzes content and issues a verifiable report. The flow is the same for every field: a base model for integrity and
-            sources, then a thematic module built on the academic references of that field.
-          </p>
-          <ol className="grid gap-3 sm:grid-cols-2">
-            {STEPS.map(([title, body], i) => (
-              <li key={title} className="rounded-2xl border border-line bg-card p-4 text-sm">
-                <p className="font-mono text-xs text-accent">{i + 1}</p>
-                <p className="font-semibold">{title}</p>
-                <p className="text-ink-soft">{body}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5 text-sm">
-          <h2 className="text-lg font-semibold">For wallets and apps</h2>
-          <p className="text-ink-soft">The demo wallet calls the same public routes any wallet can call:</p>
-          <pre className="overflow-x-auto rounded-lg bg-foreground p-3 font-mono text-xs text-white">{`POST /api/post    { "text": "...", "author_handle": "..." }
-POST /api/article { "url": "https://..." }  → /api/extract → /api/report`}</pre>
-          <Link href="/wallet" className="w-fit underline">Back to the demo wallet</Link>
-        </section>
       </main>
 
       <footer className="border-t border-line px-6 py-6 text-center text-xs text-ink-soft">

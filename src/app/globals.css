@@ -11,6 +11,9 @@
   --warn-soft: #fdf0dc;
   --card: #ffffff;
   --line: #e4ded4;
+  --petrol: #052427;
+  --paper: #f6e9df;
+  --wine: #7f171d;
 }
 
 @theme inline {
@@ -23,6 +26,9 @@
   --color-warn-soft: var(--warn-soft);
   --color-card: var(--card);
   --color-line: var(--line);
+  --color-petrol: var(--petrol);
+  --color-paper: var(--paper);
+  --color-wine: var(--wine);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
