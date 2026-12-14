@@ -47,7 +47,7 @@ export function isSafePublicUrl(raw: string): boolean {
 
 export async function fetchPublicPage(url: string | null): Promise<PageResult> {
   const fail = (detail: string): PageResult => ({ ok: false, html: "", final_url: null, detail });
-  if (!url) return fail("No article link was given.");
+  if (!url) return fail("No link was given.");
   if (!isSafePublicUrl(url)) return fail("The link is not a public https page.");
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.page;

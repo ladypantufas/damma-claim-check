@@ -66,7 +66,7 @@ export default function DammaAccount() {
           <section className="flex flex-col gap-3 rounded-3xl border border-accent bg-card p-6 shadow-sm">
             <p className="text-sm text-ink-soft">{t("From your @damma reply in the wallet. Each report can be registered on Solana devnet and verified by anyone.", "Da sua resposta @damma na carteira. Cada laudo pode ser registrado na devnet da Solana e conferido por qualquer pessoa.")}</p>
             <div className="flex flex-wrap gap-3">
-              {ids.post && <Link href={`/report/${ids.post}`} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white">{t("Open the post report", "Abrir o laudo do post")}</Link>}
+              {ids.post && <Link href={`/report/${ids.post}`} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white">{t("Open the report", "Abrir o laudo")}</Link>}
               {ids.report && <Link href={`/report/${ids.report}`} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white">{t("Open the report of the linked page", "Abrir o laudo da página do link")}</Link>}
             </div>
           </section>
@@ -74,7 +74,7 @@ export default function DammaAccount() {
 
         <section className="flex flex-col gap-4 rounded-3xl border border-line bg-card p-6 shadow-sm">
           <h2 className="text-xl font-semibold">{t("New check", "Nova checagem")}</h2>
-          <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={3} maxLength={3000} placeholder={t("Paste a news link (https://…) or the text of a post", "Cole o link de uma notícia (https://…) ou o texto de um post")} className="w-full rounded-2xl border border-line p-4 text-sm" />
+          <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={3} maxLength={3000} placeholder={t("Paste a link (https://…) or the text of any content", "Cole o link de um conteúdo (https://…) ou o texto de um post")} className="w-full rounded-2xl border border-line p-4 text-sm" />
           <input value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={80} placeholder={t("Author or account, optional (e.g. @handle)", "Autor ou conta, opcional (ex.: @perfil)")} className="rounded-2xl border border-line bg-background px-4 py-3 text-sm" />
           <BlockPicker />
           <div className="flex flex-wrap gap-3">

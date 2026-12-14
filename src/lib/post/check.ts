@@ -149,7 +149,7 @@ export async function checkPost(text: string, deps: Deps = {}, authorHandle: str
       notes.push(`SEC filing ${accession} not checked: ${(e as Error).message}`);
     }
   } else if (trades.length) {
-    notes.push("The post cites no SEC filing number: the trades are not checked.");
+    notes.push("The content cites no SEC filing number: the trades are not checked.");
   }
 
   for (const t of trades) {
@@ -190,7 +190,7 @@ export async function checkPost(text: string, deps: Deps = {}, authorHandle: str
         data: { claimed_pct: s.claimed_pct, measured_pct: real, from: first?.date ?? null, to: last?.date ?? null },
       });
     } else {
-      stock_claims.push({ quote: s.quote, verdict: "not_checked", detail: `The starting date ("${s.since}") cannot be read from the post.`, data: { claimed_pct: s.claimed_pct } });
+      stock_claims.push({ quote: s.quote, verdict: "not_checked", detail: `The starting date ("${s.since}") cannot be read from the content.`, data: { claimed_pct: s.claimed_pct } });
     }
   }
 
@@ -245,7 +245,7 @@ export async function checkPost(text: string, deps: Deps = {}, authorHandle: str
     return { url, official_match: officialHosts.some((o) => o === h || path.startsWith(o)) };
   });
   if (tokens.some((t) => t.token) && /\b(website|site|x account|twitter|telegram)\b/i.test(text) && !linksIn(text).length) {
-    notes.push("The post says the project has an official website, X account or Telegram but gives no link, so there is nothing to compare. The official links CoinGecko lists are shown with the token.");
+    notes.push("The content says the project has an official website, X account or Telegram but gives no link, so there is nothing to compare. The official links CoinGecko lists are shown with the token.");
   }
 
   // 5. Market numbers about an identified token (price, market cap, volume, liquidity), at the time of the check.
@@ -265,7 +265,7 @@ export async function checkPost(text: string, deps: Deps = {}, authorHandle: str
       notes.push(`"${n.quote}" not checked: ${(e as Error).message}`);
     }
   }
-  if (market_claims.length) notes.push("The post has no publication time: its market numbers are compared with CoinGecko at the time of the check.");
+  if (market_claims.length) notes.push("The content has no publication time: its market numbers are compared with CoinGecko at the time of the check.");
 
   // 6. Price targets: recorded with today's price, never rated (compared at the deadline in a later version).
   const targets = priceTargets(text, tokens.map((t) => t.ticker), now()).map((p) => ({

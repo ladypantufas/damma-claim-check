@@ -11,6 +11,8 @@ import { Keypair } from "@solana/web3.js";
 import { FEED, CAPTURED_AT, CAPTURE_SOURCE, callsDamma, linkOf, type FeedPost } from "@/lib/wallet/feed";
 import { postSummary } from "@/lib/wallet/summary";
 import { accountUrl, checkLink, checkText } from "@/lib/wallet/run";
+import { rememberReport } from "@/lib/history";
+import DammaSeal from "@/components/DammaSeal";
 
 const WALLET_KEY = "damma-wallet-devnet"; // same key as the Solana registration panel
 const THREAD_KEY = "damma-wallet-news-v1";
@@ -68,7 +70,7 @@ export default function WalletPage() {
     const mine: Comment = { who: "you", text, at: now };
     if (!callsDamma(text)) return save((t) => ({ ...t, [post.id]: [...(t[post.id] ?? []), mine] }));
 
-    const placeholder: Comment = { who: "damma", text: "Checking this post…", at: now, pending: true };
+    const placeholder: Comment = { who: "damma", text: "Checking this content…", at: now, pending: true };
     save((t) => ({ ...t, [post.id]: [...(t[post.id] ?? []), mine, placeholder] }));
 
     // Check everything: the post's own text, and the link it shares (full report).
@@ -81,9 +83,12 @@ export default function WalletPage() {
     if (postRes.status === "fulfilled") {
       reply.lines = postSummary(postRes.value.post);
       reply.post_report = postRes.value.report_id;
-    } else reply.error = `Post check failed: ${(postRes.reason as Error).message}`;
+      // The check goes to My reports at once, so the DAMMA seal leads to it (14/12/2026).
+      rememberReport({ id: postRes.value.report_id, kind: "article", title: post.text.split("\n")[0].slice(0, 90), checked_at: reply.at });
+    } else reply.error = `Check failed: ${(postRes.reason as Error).message}`;
     if (linkRes.status === "fulfilled" && linkRes.value) {
       reply.link_report = linkRes.value.report_id;
+      rememberReport({ id: linkRes.value.report_id, kind: "article", title: linkRes.value.title ?? url ?? "", checked_at: reply.at });
       reply.link_note = `Read the linked page${linkRes.value.site ? ` (${linkRes.value.site})` : ""}: ${linkRes.value.claims} market ${linkRes.value.claims === 1 ? "claim" : "claims"} found and checked.`;
     } else if (linkRes.status === "rejected") reply.link_note = `Could not check the linked page: ${(linkRes.reason as Error).message}`;
     reply.text = reply.post_report || reply.link_report ? "Report ready." : "Done.";
@@ -115,9 +120,9 @@ export default function WalletPage() {
               <div className="rounded-2xl border border-line bg-card p-4">
                 <p className="font-semibold">How DAMMA works here</p>
                 <ol className="mt-2 list-decimal space-y-1 pl-5 text-ink-soft">
-                  <li>Open News and pick a post.</li>
+                  <li>Open News and pick any content.</li>
                   <li>Reply with <span className="font-mono text-accent">@damma</span>.</li>
-                  <li>DAMMA checks the post and the link it shares, against public data.</li>
+                  <li>DAMMA checks the content and the link it shares, against public data.</li>
                   <li>Open the report: it can be registered on Solana and verified by anyone.</li>
                 </ol>
               </div>
@@ -128,7 +133,7 @@ export default function WalletPage() {
           {tab === "news" && (
             <section className="flex flex-col gap-4">
               <p className="rounded-xl bg-accent-soft px-3 py-2 text-xs text-accent">
-                Real public posts from {CAPTURE_SOURCE}, captured on {CAPTURED_AT.slice(0, 10)}. Each one links to the original.
+                Real public content from {CAPTURE_SOURCE}, captured on {CAPTURED_AT.slice(0, 10)}. Each one links to the original.
               </p>
               {FEED.map((p) => (
                 <PostCard key={p.id} post={p} comments={threads[p.id] ?? []} onComment={(t) => comment(p, t)} />
@@ -138,7 +143,7 @@ export default function WalletPage() {
 
           {tab === "activity" && (
             <section className="flex flex-col gap-3 text-sm">
-              {checks.length === 0 && <p className="text-ink-soft">No DAMMA checks yet. Reply @damma to a post in News.</p>}
+              {checks.length === 0 && <p className="text-ink-soft">No DAMMA checks yet. Reply @damma to any content in News.</p>}
               {checks.map(({ post, c }, i) => (
                 <Link key={i} href={accountUrl(c.post_report ?? null, c.link_report ?? null)} className="rounded-2xl border border-line bg-card p-3">
                   <p className="font-medium">@{post.author}: {post.text.split("\n")[0].slice(0, 80)}</p>
@@ -169,12 +174,14 @@ export default function WalletPage() {
 function PostCard({ post, comments, onComment }: { post: FeedPost; comments: Comment[]; onComment: (t: string) => void }) {
   const [draft, setDraft] = useState("");
   const busy = comments.some((c) => c.pending);
+  const checked = comments.some((c) => c.who === "damma" && (c.post_report || c.link_report));
   return (
     <article className="rounded-2xl border border-line bg-card p-4 text-sm">
       <div className="flex items-center justify-between text-xs text-ink-soft">
         <span><span className="font-semibold text-foreground">@{post.author}</span> in /{post.channel}</span>
         <a href={post.cast_url} target="_blank" rel="noreferrer" className="underline">{post.age_at_capture} · original</a>
       </div>
+      {checked && <DammaSeal className="mt-2" />}
       <p className="mt-2 whitespace-pre-line">{post.text}</p>
       {post.link && (
         <a href={post.link} target="_blank" rel="noreferrer" className="mt-2 block truncate rounded-lg border border-line px-3 py-2 font-mono text-xs text-accent">
@@ -215,7 +222,7 @@ function PostCard({ post, comments, onComment }: { post: FeedPost; comments: Com
           setDraft("");
         }}
       >
-        <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Reply… type @damma to check this post" className="flex-1 rounded-full border border-line bg-background px-3 py-1.5 text-sm" />
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Reply… type @damma to check this content" className="flex-1 rounded-full border border-line bg-background px-3 py-1.5 text-sm" />
         <button disabled={busy || !draft.trim()} className="rounded-full bg-foreground px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40">Send</button>
       </form>
       {!comments.length && (

@@ -59,15 +59,15 @@ export default function PostPage() {
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
         <header className="flex flex-col gap-2">
           <DammaLogo />
-          <h1 className="text-3xl font-semibold">Check a post</h1>
+          <h1 className="text-3xl font-semibold">Check content</h1>
           <p className="text-ink-soft">
-            Paste a post you saw: an insider trade, a stock move, a token tip. We check it against SEC filings, Tesouro Direto rates, Banco Central data, daily prices and
-            CoinGecko, and mark promotional language. For a full article, use <Link href="/check" className="underline">Check a text</Link>.
+            Paste content you saw: an insider trade, a stock move, a token tip. We check it against SEC filings, Tesouro Direto rates, Banco Central data, daily prices and
+            CoinGecko, and mark promotional language. For a link, use <Link href="/check" className="underline">Check a link</Link>.
           </p>
         </header>
 
         <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} maxLength={3000} placeholder="Paste the post here" className="w-full rounded-lg border border-line p-3" />
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} maxLength={3000} placeholder="Paste the content here" className="w-full rounded-lg border border-line p-3" />
           <label className="text-sm">
             Author handle (optional): if it is the project&apos;s own account, the report says so
             <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="@handle" className="mt-1 w-full rounded-lg border border-line bg-card px-2 py-1 text-sm" />
@@ -146,7 +146,7 @@ export default function PostPage() {
 
             {r.market_claims?.length > 0 && (
               <section className="flex flex-col gap-2">
-                <h2 className="text-lg font-semibold">Market numbers in the post</h2>
+                <h2 className="text-lg font-semibold">Market numbers in the content</h2>
                 {r.market_claims.map((c) => (
                   <div key={c.id} className="rounded-xl border border-line bg-card p-4 text-sm">
                     <span className={`rounded-full px-3 py-0.5 text-xs font-medium ${c.verdict === "confirmed" ? VERDICT.consistent.cls : c.verdict === "inconclusive" ? VERDICT.not_checked.cls : VERDICT.inaccurate.cls}`}>
@@ -190,7 +190,7 @@ export default function PostPage() {
 
             {r.links.length > 0 && (
               <section className="rounded-2xl border border-line bg-card p-5 text-sm">
-                <h2 className="text-lg font-semibold">Links in the post</h2>
+                <h2 className="text-lg font-semibold">Links in the content</h2>
                 <ul>{r.links.map((l) => <li key={l.url}>{l.url}: {l.official_match === null ? "not compared" : l.official_match ? "official (listed on CoinGecko)" : "NOT among the official links on CoinGecko"}</li>)}</ul>
               </section>
             )}
@@ -216,7 +216,7 @@ export default function PostPage() {
             )}
 
             {!r.filing && !r.stock_claims.length && !r.br_bonds?.length && !r.tokens.length && !r.promotional.length && !r.market_claims?.length && !r.targets?.length && (
-              <p className="rounded-2xl border border-line bg-card p-5 text-ink-soft">Nothing in this post that DAMMA can check in this version.</p>
+              <p className="rounded-2xl border border-line bg-card p-5 text-ink-soft">Nothing in this content that DAMMA can check in this version.</p>
             )}
 
             <p className="font-mono text-xs text-ink-soft">Report {r.report_id}{r.saved ? "" : " (not saved)"} · checked {r.created_at} · {r.version} · SHA-256 {r.sha256} · {r.data_sources.length} data queries</p>

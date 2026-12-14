@@ -21,7 +21,7 @@ export const checkPostText = (text: string, author: string | null) =>
  */
 export async function checkText(text: string, author: string | null = null, withAuthors = true, publishedAt: string | null = null): Promise<{ report_id: string; post: PostReport & { saved?: boolean } }> {
   const post = await checkPostText(text, author);
-  if (!post.saved) throw new Error("The post check ran but could not be saved. Try again.");
+  if (!post.saved) throw new Error("The check ran but could not be saved. Try again.");
   const extracted = await call<{ claims: unknown[] }>("/api/extract", { text: post.text });
   const report = await call<{ report_id: string }>("/api/report", {
     text: post.text,

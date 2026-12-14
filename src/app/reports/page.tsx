@@ -37,7 +37,7 @@ export default function ReportsPage() {
               {items.map((e) => (
                 <li key={e.id}>
                   <Link href={reportHref(e)} className="flex flex-col gap-1 rounded-2xl border border-line bg-card p-4 hover:border-accent">
-                    <span className="w-fit rounded-full bg-line px-2 py-0.5 font-mono text-xs text-ink-soft">{e.kind === "post" ? "Post" : t("Text", "Texto")}</span>
+                    <span className="w-fit rounded-full bg-line px-2 py-0.5 font-mono text-xs text-ink-soft">{t("Content", "Conteúdo")}</span>
                     <span className="font-medium">{e.title}</span>
                     <span className="font-mono text-xs text-ink-soft">{t("Checked", "Checado em")} {e.checked_at.slice(0, 16).replace("T", " ")} UTC</span>
                   </Link>

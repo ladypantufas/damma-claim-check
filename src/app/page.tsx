@@ -4,16 +4,22 @@ import Link from "next/link";
 import { DammaLogo } from "@/components/DammaLogo";
 import { LangSwitch, T } from "@/lib/i18n";
 import { EXAMPLE_REPORT_ID } from "@/lib/demo";
+import { Suspense } from "react";
+import { loadReport } from "@/lib/report/store";
+import { isPostReport } from "@/lib/post/store";
+import { headline } from "@/lib/report/view";
+import { reportTitle } from "@/lib/history";
+import DammaSeal from "@/components/DammaSeal";
 
 const sections = [
   {
     title: ["Open the demo wallet", "Abrir a carteira demo"],
-    body: ["A demo wallet with a News tab of real public posts. Reply @damma to any post and get a report you can verify on Solana.", "Uma carteira demo com uma aba News de posts públicos reais. Responda @damma em qualquer post e receba um laudo que pode ser conferido na Solana."],
+    body: ["A demo wallet with a News tab of real public content. Reply @damma to any of it and get a report you can verify on Solana.", "Uma carteira demo com uma aba News de conteúdos públicos reais. Responda @damma em qualquer conteúdo e receba um laudo que pode ser conferido na Solana."],
     href: "/wallet",
   },
   {
     title: ["Check content", "Checar conteúdo"],
-    body: ["Paste a link, an article or a post you saw. Check the content alone, or the content and its authors, and get a report.", "Cole um link, uma matéria ou um post que você viu. Cheque só o conteúdo, ou o conteúdo e os autores, e receba um laudo."],
+    body: ["Paste a link or any content you saw. Check the content alone, or the content and its authors, and get a report.", "Cole um link ou qualquer conteúdo que você viu. Cheque só o conteúdo, ou o conteúdo e os autores, e receba um laudo."],
     href: "/damma",
   },
   {
@@ -53,7 +59,7 @@ export default function Home() {
           <div>
             <h2 className="font-semibold"><T en="See it working" pt="Veja funcionando" /></h2>
             <p className="text-sm text-ink-soft">
-              <T en="A real CoinDesk article: 5 of 8 market numbers match CoinGecko. Its report is registered on Solana devnet." pt="Um artigo real da CoinDesk: 5 de 8 números de mercado batem com a CoinGecko. O laudo está registrado na devnet da Solana." />
+              <T en="Real CoinDesk content: 5 of 8 market numbers match CoinGecko. Its report is registered on Solana devnet." pt="Um conteúdo real da CoinDesk: 5 de 8 números de mercado batem com a CoinGecko. O laudo está registrado na devnet da Solana." />
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
@@ -65,6 +71,10 @@ export default function Home() {
             </Link>
           </div>
         </section>
+
+        <Suspense fallback={null}>
+          <InYourWallet />
+        </Suspense>
 
         <section className="grid gap-4 sm:grid-cols-3">
           {sections.map((s) => (
@@ -104,5 +114,53 @@ export default function Home() {
         </p>
       </footer>
     </div>
+  );
+}
+
+// DAMMA inside a wallet's News tab (14/12/2026, Bianca): someone calls @damma in the comments and
+// DAMMA answers with the result and its seal. The content and the result are the real example
+// report; the reader's comment is an illustration and says so. Shown only here and in the demo wallet.
+async function InYourWallet() {
+  let stored = null;
+  try {
+    stored = await loadReport(EXAMPLE_REPORT_ID);
+  } catch {
+    return null; // no database: the home still works without the showcase
+  }
+  if (!stored || isPostReport(stored.report)) return null;
+  const r = stored.report;
+  let source = "";
+  try {
+    source = r.input.article_url ? new URL(r.input.article_url).hostname.replace(/^www\./, "") : "";
+  } catch {}
+  const h = headline(r);
+  return (
+    <section className="grid gap-6 rounded-3xl bg-petrol p-6 text-white sm:grid-cols-[1fr_1.1fr] sm:items-center">
+      <div className="flex flex-col gap-3">
+        <h2 className="text-2xl font-semibold"><T en="DAMMA inside any wallet" pt="A DAMMA dentro de qualquer carteira" /></h2>
+        <p className="text-sm text-white/75">
+          <T
+            en="In the News tab, anyone calls @damma in the comments. DAMMA answers with the result, and the content gets the DAMMA seal. The seal opens DAMMA, with the person's checks and reports."
+            pt="Na aba News, qualquer pessoa chama @damma nos comentários. A DAMMA responde com o resultado, e o conteúdo ganha o selo DAMMA. O selo abre a DAMMA, com as checagens e os laudos da pessoa."
+          />
+        </p>
+        <Link href="/wallet" className="w-fit rounded-full bg-white px-4 py-2 text-sm font-medium text-petrol"><T en="Try the demo wallet" pt="Testar a carteira demo" /></Link>
+      </div>
+      <div className="flex flex-col gap-3 rounded-2xl bg-[#0b3337] p-4 text-sm">
+        <p className="text-xs text-white/60">{source || "News"}</p>
+        <p className="font-semibold leading-snug">{r.steps.step3_sources_and_authors.article_page?.title ?? reportTitle(r.input.article_url, r.input.text)}</p>
+        <div className="flex flex-col gap-2 border-t border-white/10 pt-3">
+          <p className="text-xs">
+            <span className="font-semibold">@leitora</span> <span className="text-white/50">(<T en="example comment" pt="comentário de exemplo" />)</span>
+          </p>
+          <p><span className="font-mono text-[#f5b8b3]">@damma</span> <T en="does this add up?" pt="isso confere?" /></p>
+          <div className="flex flex-col gap-2 rounded-xl bg-paper p-3 text-foreground">
+            <p className="text-xs font-semibold">DAMMA</p>
+            <p>{h.text}.</p>
+            <DammaSeal href={`/report/${EXAMPLE_REPORT_ID}`} />
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

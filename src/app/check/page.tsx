@@ -159,16 +159,16 @@ export default function CheckPage() {
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 py-10">
         <header className="flex flex-col gap-2">
           <DammaLogo />
-          <h1 className="text-3xl font-semibold">Check a text</h1>
+          <h1 className="text-3xl font-semibold">Check a link</h1>
           <p className="text-ink-soft">
-            Give the link of an article in English or Portuguese, or paste its text. We find its numeric market
+            Give the link of the content in English or Portuguese, or paste its text. We find its numeric market
             claims so you can review them before the check.
           </p>
         </header>
 
         <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
           <label className="text-sm font-medium">
-            Article link
+            Content link
             <div className="mt-1 flex gap-2">
               <input
                 value={articleUrl}
@@ -181,13 +181,13 @@ export default function CheckPage() {
                 disabled={reading || !articleUrl.trim().startsWith("https://")}
                 className="shrink-0 rounded-full bg-accent px-4 py-1 text-sm font-medium text-white disabled:opacity-50"
               >
-                {reading ? "Reading the page..." : "Read the article"}
+                {reading ? "Reading the page..." : "Read the content"}
               </button>
             </div>
           </label>
           {article && (
             <div className="rounded-lg border border-line p-3 text-sm">
-              <p className="font-medium">{article.title ?? "Untitled article"}</p>
+              <p className="font-medium">{article.title ?? "Untitled content"}</p>
               <p className="text-ink-soft">
                 {[article.site_name, article.authors.join(", ") || null, article.published_at ? `${new Date(article.published_at).toUTCString()}` : null]
                   .filter(Boolean)
