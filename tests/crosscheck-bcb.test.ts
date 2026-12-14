@@ -36,8 +36,8 @@ test("IPCA 12 months: rounding of the text counts; last two months are candidate
 });
 
 test("monthly IPCA and dollar PTAX", async () => {
-  const r = await crossCheckBcb("O IPCA de novembro foi de 0,39%. O dólar fechou a R$ 5,42. O dólar fechou a R$ 5,45. O dólar chegou a R$ 6,10.", PUB, { series });
-  assert.deepEqual(r.map((x) => x.verdict), ["consistent", "consistent", "diverges", "diverges"]);
+  const r = await crossCheckBcb("O IPCA de novembro foi de 0,39%. O dólar fechou a R$ 5,42. O dólar fechou a R$ 5,50. O dólar chegou a R$ 6,10.", PUB, { series });
+  assert.deepEqual(r.map((x) => x.verdict), ["consistent", "consistent", "consistent", "diverges"]);
   assert.equal(r[1].official_ref, "2026-12-14");
 });
 

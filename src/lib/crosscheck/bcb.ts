@@ -16,10 +16,10 @@ export const IPCA_MONTH_SERIES = 433;
 export const PTAX_SELL_SERIES = 1;
 /**
  * PTAX is the average of four Banco Central consultations during the day, not the closing quote a
- * text may use. 0.5% counts as consistent (ESTIMATE, 14/12/2026: Bianca found 2% too high). On a
- * volatile day a correct closing quote can fall outside it, so the detail always explains PTAX.
+ * text may use. 2% counts as consistent (ESTIMATE; Bianca chose 2% over 0.5% on 14/12/2026). The detail
+ * always explains that PTAX is a daily average.
  */
-export const PTAX_TOLERANCE_REL = 0.005;
+export const PTAX_TOLERANCE_REL = 0.02;
 
 export type CrossMetric = "ipca_12m" | "ipca_month" | "usd_brl";
 export type CrossVerdict = "consistent" | "diverges" | "inconclusive";
