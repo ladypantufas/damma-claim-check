@@ -56,7 +56,7 @@ test("page 2 lists each quote once", async () => {
 });
 
 import type { PostReport } from "../src/lib/post/check";
-test("text or post: the post check joins FinaNews and the summary, without repeating a number", async () => {
+test("text or post: the post check joins Finews and the summary, without repeating a number", async () => {
   const post = {
     report_id: "22222222-2222-4222-8222-222222222222", version: "damma-postcheck-v3", author_handle: null, created_at: "2026-12-14T10:00:00.000Z", text: "x",
     filing: null, tokens: [], links: [], promotional: [], targets: [], risk_signals: [], notes: [], data_sources: [], sha256: "0",

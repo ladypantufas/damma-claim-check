@@ -1,4 +1,4 @@
-// DeFi protocol numbers in the FinaNews block (14/12/2026, Bianca chose DefiLlama as the next source).
+// DeFi protocol numbers in the Finews block (14/12/2026, Bianca chose DefiLlama as the next source).
 // CoinGecko gives a token's price and trading volume; it does not give what a protocol does
 // (Pump Fun, Raydium, Jupiter...). DefiLlama does, from on-chain data, free and with no key:
 // - TVL history:              GET https://api.llama.fi/protocol/{slug}

@@ -17,10 +17,10 @@ The report follows the DAMMA method, in this order:
 3. **Sources and authors**: author vs. the token's official account on CoinGecko, sources cited, conflict-of-interest phrases, people quoted (items found by fixed rules; the model only answers closed questions), interested sources, opinions listed as not checkable.
 4. **Thematic blocks**, which run together: News (crypto), Brazilian market (B3, Ibovespa, Selic), Journalistic (up to 5 factual statements and the source the text gives) and Reputational (a plain count of earlier reports from the same outlet or author, not a rating).
 5. **Cross-check** with market data: CoinGecko for crypto, brapi.dev and Banco Central do Brasil for Brazil, SEC EDGAR 13F for US insider trades.
-6. **Report**: public report in two pages, in the language of the content. `/report/{id}` shows the result by block (Journalistic, FinaNews, Compliance) and the SHA-256 hash of the canonical JSON; `/report/{id}/outside` lists what stays outside the blocks and the limitations. The method is never shown in the report.
+6. **Report**: public report in two pages, in the language of the content. `/report/{id}` shows the result by block (Journalistic, Finews, Compliance) and the SHA-256 hash of the canonical JSON; `/report/{id}/outside` lists what stays outside the blocks and the limitations. The method is never shown in the report.
 7. **Registration**: the hash goes on Solana devnet in an SPL Memo (see below).
 
-A text or post without a link gets the same report with the three blocks. Its post check (crypto by cashtag, US insider trades in SEC 13F, Tesouro Direto rates) runs first and joins the FinaNews block. With no publication time, numbers are compared with data at the time of the check, and the report says so. `/post` still shows the post check alone.
+A text or post without a link gets the same report with the three blocks. Its post check (crypto by cashtag, US insider trades in SEC 13F, Tesouro Direto rates) runs first and joins the Finews block. With no publication time, numbers are compared with data at the time of the check, and the report says so. `/post` still shows the post check alone.
 
 Verdicts include `confirmed`, `overstated`, `inaccurate`, `differs_from_coingecko` (volume), `differs_from_cited_source` (the text names its own data source; the report shows what diverges), `inconclusive` (with the reason) and `not_checkable` (opinion, prediction, derivatives, ETF flows, price-level analysis). Numbers left unchecked are shown as such.
 

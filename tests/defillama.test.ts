@@ -1,4 +1,4 @@
-// SIMULATED data (no network): 14/12/2026, DeFi protocol numbers from DefiLlama in FinaNews.
+// SIMULATED data (no network): 14/12/2026, DeFi protocol numbers from DefiLlama in Finews.
 // Protocol list and daily values below are made up for the tests, not real DefiLlama records.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -72,7 +72,7 @@ const provenance = {
 } as unknown as ProvenanceResult;
 const extraction = { claims: [], rejected: [], warnings: [], model: "m", prompt_version: "p", extracted_at: "2026-12-13T00:00:00.000Z", cache_hit: false, not_checkable: [], context_flags: [] } as unknown as Extraction;
 
-test("report: DeFi numbers run FinaNews, count in the summary and are not repeated as journalistic facts", async () => {
+test("report: DeFi numbers run Finews, count in the summary and are not repeated as journalistic facts", async () => {
   const text = "Pump Fun's weekly trading volume was $1.2 billion.";
   const { report } = await buildReport({ text, author_handle: null, published_at: "2026-12-13T15:00:00Z", article_url: null }, extraction, [], provenance, {
     defiProtocols: async () => PROTOCOLS,

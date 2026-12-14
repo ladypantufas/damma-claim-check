@@ -1,6 +1,6 @@
 // Public report, page 1 (14/12/2026, Bianca): the result for the final reader, in the language
 // of the content. It opens with the coverage line, then the result, what to keep in mind and the
-// three blocks (Journalistic, FinaNews, Compliance). What stays outside the blocks goes to
+// three blocks (Journalistic, Finews, Compliance). What stays outside the blocks goes to
 // page 2 (/report/{id}/outside). The method is never shown here.
 // Presentation only: everything shown is derived from the stored report JSON.
 
@@ -212,7 +212,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
         </Block>
 
         <Block
-          name="FinaNews"
+          name="Finews"
           subtitle={t("Market numbers compared with public data at the time of publication.", "Números de mercado comparados com dados públicos na hora da publicação.")}
           ran
         >

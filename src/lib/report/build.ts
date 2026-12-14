@@ -44,7 +44,7 @@ export interface ReportInput {
   published_at_source?: "check_time";
 }
 
-/** Checks of a post that the article engine does not run (SEC 13F, Tesouro Direto, cashtag tokens), kept in FinaNews. */
+/** Checks of a post that the article engine does not run (SEC 13F, Tesouro Direto, cashtag tokens), kept in Finews. */
 export function postChecks(post: PostReport, articleQuotes: string[]) {
   const dup = (q: string) => articleQuotes.some((a) => a.includes(q) || q.includes(a));
   return {
@@ -138,7 +138,7 @@ function assemble(
 ) {
   const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
   const br = step4.brMarket ?? [];
-  // DeFi protocol numbers (DefiLlama, 14/12/2026) count with the other market numbers of FinaNews.
+  // DeFi protocol numbers (DefiLlama, 14/12/2026) count with the other market numbers of Finews.
   const defi = step4.defi ?? [];
   const dfCount = (v: DefiCheckedClaim["verdict"]) => defi.filter((c) => c.verdict === v).length;
   // Post checks (SEC 13F, Tesouro Direto, cashtag tokens) count with the other market numbers.

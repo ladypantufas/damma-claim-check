@@ -17,7 +17,7 @@ export const checkPostText = (text: string, author: string | null) =>
 /**
  * Text or post (14/12/2026, Bianca): one report with the three blocks, like a link. The post check
  * runs first (SEC 13F, Tesouro Direto, cashtag tokens) and is stored; then the full report reads
- * the same text and keeps the post check inside FinaNews. Returns the report id (/report/{id}).
+ * the same text and keeps the post check inside Finews. Returns the report id (/report/{id}).
  */
 export async function checkText(text: string, author: string | null = null, withAuthors = true, publishedAt: string | null = null): Promise<{ report_id: string; post: PostReport & { saved?: boolean } }> {
   const post = await checkPostText(text, author);
