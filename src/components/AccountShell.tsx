@@ -32,6 +32,7 @@ const MENU = [
   { href: "/damma", label: ["New check", "Nova checagem"], match: (p: string) => p === "/damma" || p === "/check" || p === "/post" },
   { href: "/news", label: ["News", "News"], match: (p: string) => p === "/news" },
   { href: "/reports", label: ["My reports", "Meus laudos"], match: (p: string) => p === "/reports" || p.startsWith("/report/") },
+  { href: "/cross-checks", label: ["Cross-checks", "Cruzamentos"], match: (p: string) => p.startsWith("/cross-checks") },
   { href: "/damma/how", label: ["How DAMMA checks", "Como a DAMMA checa"], match: (p: string) => p === "/damma/how" },
 ];
 

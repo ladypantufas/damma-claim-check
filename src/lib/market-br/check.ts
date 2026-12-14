@@ -60,7 +60,7 @@ const SGS_ASSETS = ["SELIC", "MINIMUM_WAGE"];
 /** "salário mínimo ... R$ 1.621" or "R$ 1.621 ... salário mínimo" in one sentence. */
 const MIN_WAGE = /sal[aá]rio[- ]m[ií]nimo[^.!?]{0,80}?R\$\s?(\d{1,2}\.\d{3}(?:,\d{2})?)|R\$\s?(\d{1,2}\.\d{3}(?:,\d{2})?)[^.!?]{0,60}?sal[aá]rio[- ]m[ií]nimo/i;
 /** Future or proposed values are predictions, not facts about the publication month. */
-const NOT_IN_FORCE = /(?<![\p{L}])(?:deve|dever[aá]|pode|poder[aá]|ser[aá]|vai|ir[aá]|proj\p{L}*|previs\p{L}*|previst\p{L}*|propost\p{L}*|estima\p{L}*|expectativ\p{L}*|pretende|planej\p{L}*|or[cç]amento|PLOA|LDO)(?![\p{L}])/iu;
+export const NOT_IN_FORCE = /(?<![\p{L}])(?:deve|dever[aá]|pode|poder[aá]|ser[aá]|vai|ir[aá]|proj\p{L}*|previs\p{L}*|previst\p{L}*|propost\p{L}*|estima\p{L}*|expectativ\p{L}*|pretende|planej\p{L}*|or[cç]amento|PLOA|LDO)(?![\p{L}])/iu;
 
 const num = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
 const TICKER = /\b([A-Z]{4}(?:3|4|5|6|11))\b/g;
