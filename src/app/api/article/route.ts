@@ -4,6 +4,7 @@
 // since 13/12/2026; pasting stays as the fallback when a site refuses to be read.
 
 import { parseArticle } from "@/lib/article/parse";
+import { socialNetworkMessage, socialNetworkOf } from "@/lib/article/social";
 import { fetchPublicPage } from "@/lib/provenance/page";
 import { rateLimit } from "@/lib/ratelimit";
 
@@ -15,6 +16,8 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { url?: unknown } | null;
   const url = typeof body?.url === "string" ? body.url.trim() : "";
   if (!url) return Response.json({ error: "Paste an article link." }, { status: 400 });
+  const social = socialNetworkOf(url);
+  if (social) return Response.json({ error: socialNetworkMessage(social), social: true }, { status: 422 });
   const page = await fetchPublicPage(url);
   if (!page.ok) return Response.json({ error: page.detail }, { status: 502 });
   try {
