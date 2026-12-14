@@ -103,3 +103,22 @@ test("coverage: facts outside every block are counted by topic, not analysed", (
   assert.equal(c.resolved_share, 0.33);
   assert.match(c.sentence, /^1 of 3 factual statement\(s\) are resolved.*outside every thematic block DAMMA has today \(politics 2, trade 1\)/);
 });
+
+import { detectLang } from "../src/lib/lang";
+import { synthesis } from "../src/lib/report/blocks";
+test("report language follows the content: Portuguese in, Portuguese out", async () => {
+  assert.equal(detectLang("Trump, que preside o G20 neste ano, apresentou Lula apenas como presidente do Brasil e agradeceu a fala ao final."), "pt");
+  assert.equal(detectLang("The SEC approved the first spot bitcoin ETFs in January, according to the filing."), "en");
+  const [w] = await checkBrClaims(findBrClaims("O salário mínimo é de R$ 1.518."), "2026-12-14T15:00:00Z", { sgs, lang: "pt" });
+  assert.match(w.detail, /^Salário mínimo nacional em vigor em 2026-12-14: R\$ 1621,00/);
+  assert.match(divergenceText(w.divergence!, "pt"), /^O texto diz R\$ 1\.518,00\. Banco Central.* dá R\$ 1\.621,00/);
+  const c = coverage({ resolved: {}, unresolvedFacts: ["O governo propôs novas tarifas."], opinions: [] }, "pt");
+  assert.match(c.sentence, /^0 de 1 afirmação\(ões\) factual\(is\).*\(política 1, comércio 1\): contadas, não analisadas\.$/);
+  const plan = planBlocks({}, { marketClaims: 0, tokens: 0, outlet: null, author: null }, "pt");
+  assert.equal(plan.news.reason, "o texto não tem números de mercado cripto nem token Solana");
+  assert.match(synthesis(plan, { coverage: c, compliance: { interested: 0, promotional: 1, recommendations: 0, conflict: "not_declared" } }, "pt").lines[1], /^Bloco de compliance: conflito de interesse não declarado/);
+  const comp = complianceBlock(prov(), POST, "pt");
+  assert.equal(comp.rules.find((r) => r.rule === "AU4")!.name, "Recomendação de compra ou venda");
+  const j = journalisticBlock([{ quote: "Choveu.", kind: "event" }] as never[], [], [], [], "pt");
+  assert.match(j.facts[0].detail, /^O texto não dá fonte para esta afirmação\. Nenhum registro oficial/);
+});
