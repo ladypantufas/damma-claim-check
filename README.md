@@ -17,7 +17,7 @@ The report follows the DAMMA method, in this order:
 3. **Sources and authors**: author vs. the token's official account on CoinGecko, sources cited, conflict-of-interest phrases, people quoted (items found by fixed rules; the model only answers closed questions), interested sources, opinions listed as not checkable.
 4. **Thematic blocks**, which run together: News (crypto), Brazilian market (B3, Ibovespa, Selic), Journalistic (up to 5 factual statements and the source the text gives) and Reputational (a plain count of earlier reports from the same outlet or author, not a rating).
 5. **Cross-check** with market data: CoinGecko for crypto, brapi.dev and Banco Central do Brasil for Brazil, SEC EDGAR 13F for US insider trades.
-6. **Report**: public page at `/report/{id}` with verdicts, method, limitations and the SHA-256 hash of the canonical JSON.
+6. **Report**: public report in two pages, in the language of the content. `/report/{id}` shows the result by block (Journalistic, FinaNews, Compliance) and the SHA-256 hash of the canonical JSON; `/report/{id}/outside` lists what stays outside the blocks and the limitations. The method is never shown in the report.
 7. **Registration**: the hash goes on Solana devnet in an SPL Memo (see below).
 
 A second page, `/post`, checks a short post of any asset (crypto, stocks, insider trades) with rules and public data only.
@@ -104,7 +104,7 @@ Solana is where a report becomes tamper-evident. The report stays off chain; its
    - **In a terminal:**
 
      ```bash
-     npm run verify -- https://damma-claim-check.vercel.app/api/report/2fa94386-a6b1-47ba-a951-a454e708b320 2dzEUToDKYjt64PLE47AZKcHm8iQA91S8YY2sAJoRQorwpbFkicWjVqUmejdnuexgF1aAdgLfzr2adbASFm9umte 36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W
+     npm run verify -- https://damma-claim-check.vercel.app/api/report/b477db0b-4d55-4227-8b8c-ae19ab65d92e 4dDJJQc8oZfHDu1usMLa2s94T5WsDxUXvUtqpsTtU5vA5jVKA2meVWt7WXKznKLrBaARM953exk5Rj3kCzMSYQ5v 36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W
      ```
 
      It exits with code 0 when every check passes and 1 when one fails. Change one character of the report and the hash check fails.
@@ -112,9 +112,9 @@ Solana is where a report becomes tamper-evident. The report stays off chain; its
 | | |
 |---|---|
 | DAMMA issuer (devnet) | [`36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W`](https://explorer.solana.com/address/36ZoXFwxbvrHYq9p3uYGt8ncT8mVMypSoQtWDvb49e4W?cluster=devnet) |
-| Example report (live) | [`/report/2fa94386…`](https://damma-claim-check.vercel.app/report/2fa94386-a6b1-47ba-a951-a454e708b320) · [verify it](https://damma-claim-check.vercel.app/verify?id=2fa94386-a6b1-47ba-a951-a454e708b320) |
-| Its registration (13 Dec 2026) | [`2dzEUToD…Fm9umte`](https://explorer.solana.com/tx/2dzEUToDKYjt64PLE47AZKcHm8iQA91S8YY2sAJoRQorwpbFkicWjVqUmejdnuexgF1aAdgLfzr2adbASFm9umte?cluster=devnet) |
-| Memo of the example | `DAMMA claimcheck v1 84a1b41c9907920241a825be04caee94066d10479678da871b84310c2cb212b1` |
+| Example report (live): a CoinDesk article, 5 of 8 numbers match | [`/report/b477db0b…`](https://damma-claim-check.vercel.app/report/b477db0b-4d55-4227-8b8c-ae19ab65d92e) · [verify it](https://damma-claim-check.vercel.app/verify?id=b477db0b-4d55-4227-8b8c-ae19ab65d92e) |
+| Its registration (14 Dec 2026) | [`4dDJJQc8…zMSYQ5v`](https://explorer.solana.com/tx/4dDJJQc8oZfHDu1usMLa2s94T5WsDxUXvUtqpsTtU5vA5jVKA2meVWt7WXKznKLrBaARM953exk5Rj3kCzMSYQ5v?cluster=devnet) |
+| Memo of the example | `DAMMA claimcheck v1 d73c809e81ab4d90500851dc0063bc647d46b98745a011c569150700777fccd7` |
 
 What `npm run verify` printed for the example:
 
@@ -126,7 +126,7 @@ OK   Issued (paid and signed) by DAMMA
 VERIFIED: this report is the one registered on Solana devnet.
 ```
 
-The same report with "250" changed to "260" fails the third check (`NOT VERIFIED`).
+The same report with "47.700" changed to "47.800" fails the third check (`NOT VERIFIED`).
 
 Code: `src/lib/solana/register.ts` (build, check and confirm the transaction), `src/app/api/register/route.ts`, `src/components/RegisterPanel.tsx`, `src/lib/solana/verify.ts`, `src/app/verify/page.tsx` and `scripts/verify.ts`. To run your own issuer: `npm run issuer:new` writes a new key to `.env.local` without printing it. Then fund the printed address at [faucet.solana.com](https://faucet.solana.com) (devnet).
 

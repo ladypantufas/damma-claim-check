@@ -9,7 +9,7 @@ import type { Claim, NotCheckable } from "../claims/schema";
 import { predictionContext } from "../check/prediction";
 import type { DataSource } from "../coingecko/market";
 import { checkClaim, levelContext, type CheckedClaim, type Verdict } from "../check/engine";
-import { CONCLUDES_MAX_GAP_SECONDS, MAX_GAP_SECONDS, PRICE_LEVEL_TOUCH_TOLERANCE, PRICE_LEVEL_WINDOW_SECONDS, TOLERANCES } from "../check/tolerances";
+import { PRICE_LEVEL_TOUCH_TOLERANCE, PRICE_LEVEL_WINDOW_SECONDS, TOLERANCES } from "../check/tolerances";
 import type { ProvenanceResult } from "../provenance";
 import type { CitedSource } from "../provenance/sources";
 import { canonicalJson, sha256Hex } from "./canonical";
@@ -77,20 +77,6 @@ export function reportWarnings(publishedAt: string | null, createdAt: string, so
 }
 
 const pct = (x: number) => `${Number((x * 100).toPrecision(3))}%`;
-
-function methodText(): string {
-  const tol = Object.entries(TOLERANCES)
-    .map(([m, t]) => `${m} ${t.kind === "points" ? `${t.value} percentage points` : pct(t.value)}`)
-    .join(", ");
-  return [
-    "Step 1: two language models list the numeric market claims in the text at the same time; a claim found by both is stronger, a claim found by one only is marked for review; every quote must be found in the text, and the person reviews the claims.",
-    "Step 2: the pasted text is compared with the linked page (sentences and numbers); a separate model call flags sentences that may come from another context; conclusions stated as fact without supporting data are flagged.",
-    "Step 3: statements attributed to people or organizations are listed with the name and role as written; a speaker who is a partner, founder, executive or spokesperson of a company in the text, or the company itself, is marked as an interested source. The author handle is compared with the official X/Twitter account CoinGecko lists for the token; links are classified as primary or secondary; conflict-of-interest statements are found with a fixed phrase list; the article byline is compared with the page metadata.",
-    "Step 4: the thematic blocks run together and complement each other. The journalistic block always runs: it lists up to 5 factual statements and the source the text gives for each; CF3 and CF4 run in a minimal version, with official records only (Banco Central SGS for the Selic target and the national minimum wage) and the verdicts supported, refuted, conflicting evidence or insufficient evidence; published fact-checks (CF2) are not run in this version. The compliance block always runs: conflict of interest, interested sources, promotional, urgency or guarantee language and buy or sell recommendations, found with fixed phrase lists and recorded as context, never as a verdict. The News block runs when the text has crypto market numbers or a Solana token. The Brazilian market block runs when the text has B3 stock, Ibovespa or Selic numbers: found by fixed rules (no language model) and checked against brapi.dev daily closes and the Banco Central SGS Selic target and minimum wage; a weekly change is read as the publication week. The reputational block counts earlier reports from the same outlet or author in this database; it is not a rating. Each block can be switched off per analysis. A coverage map counts the factual statements the blocks that ran resolve and those outside every thematic block that exists today, tagged by topic (politics, trade, law and regulation, technology, macroeconomy, companies) with a fixed word list: those are counted and listed, not analysed.",
-    `Step 4 (News block rules): tolerances ${tol}. Volume outside tolerance is reported as a difference, not an error. Derivatives, chart levels, opinions and predictions are not checked; a prediction about a token gets the token's CoinGecko price when the report was made, and whether the text cites a source. A past price move is compared with the hourly range of the ${PRICE_LEVEL_WINDOW_SECONDS / 3600} hours before publication.`,
-    `Step 5: values are taken from CoinGecko at the publication time. Data more than ${MAX_GAP_SECONDS.price / 3600} hours away is inconclusive. A result "concludes" only with a single data point within ${CONCLUDES_MAX_GAP_SECONDS / 60} minutes; otherwise it "indicates".`,
-  ].join(" ");
-}
 
 const LIMITATIONS_PT = [
   "Identidade do autor e conteúdo das fontes não foram verificados de forma independente nesta versão.",
@@ -233,7 +219,7 @@ function assemble(
       cross_check: check,
     },
     data_sources: [...provenance.data_sources, ...checked.flatMap((c) => c.data_sources), ...notCheckable.flatMap((n) => (n.level_context as { data_sources?: DataSource[] } | null)?.data_sources ?? [])],
-    method: methodText(), // kept in the JSON for the record; never shown on the report page (Bianca, 14/12/2026)
+    // No method text in the report: the method never appears in public, page or JSON (Bianca, 14/12/2026).
     limitations: step4.lang === "pt" ? LIMITATIONS_PT : LIMITATIONS,
     disclaimer: step4.lang === "pt" ? DISCLAIMER_PT : DISCLAIMER,
     attribution: ATTRIBUTION,
