@@ -45,7 +45,8 @@ test("report: steps in order, edits in review recorded, hash matches canonical J
   assert.equal(r.sha256, sha256Hex(canonicalJson(JSON.parse(JSON.stringify(r.report)))));
   assert.match(r.report.disclaimer, /Not investment advice/);
   assert.equal(r.report.steps.step4_blocks.run, "news+journalistic+compliance"); // no link or author: reputational does not run
-  assert.match(r.report.steps.step4_blocks.synthesis.lines[0], /^News block: 1 market claim/);
+  assert.match(r.report.steps.step4_blocks.synthesis.lines[0], /^Coverage: 1 of 1 factual statement\(s\) are resolved/);
+  assert.match(r.report.steps.step4_blocks.synthesis.lines[1], /^News block: 1 market claim/);
 });
 
 test("report: blocks combine; reputational snapshot; a block switched off does not run", async () => {

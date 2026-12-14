@@ -86,9 +86,11 @@ export function synthesis(
     br_market?: { checked: number; confirmed: number; inaccurate: number; differs: number; not_checked?: number };
     reputational?: { earlier_reports: number };
     compliance?: { interested: number; promotional: number; recommendations: number; conflict: string };
+    coverage?: { sentence: string } | null;
   },
 ): { lines: string[]; how_they_complement: string } {
   const lines: string[] = [];
+  if (r.coverage) lines.push(`Coverage: ${r.coverage.sentence}`);
   if (plan.news.run && r.news)
     lines.push(`News block: ${r.news.checked} market claim(s) cross-checked with CoinGecko, ${r.news.confirmed} confirmed, ${r.news.not_confirmed} not confirmed or inconclusive.`);
   if (plan.br_market?.run && r.br_market)

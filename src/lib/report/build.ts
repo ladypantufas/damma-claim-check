@@ -15,6 +15,7 @@ import type { CitedSource } from "../provenance/sources";
 import { canonicalJson, sha256Hex } from "./canonical";
 import { journalisticBlock, type JournalisticBlock } from "../journalistic/block";
 import { complianceBlock, type ComplianceBlock } from "../compliance/block";
+import { coverage as coverageMap, type Coverage } from "./coverage";
 import { blocksLabel, defaultBlocks, planBlocks, reputationalBlock, synthesis, type BlockConfig, type BlockName, type BlockPlan, type ReputationalBlock } from "./blocks";
 import { outletOf } from "./store";
 import { trackRecord, type TrackRecord } from "./track-record";
@@ -83,7 +84,7 @@ function methodText(): string {
     "Step 1: two language models list the numeric market claims in the text at the same time; a claim found by both is stronger, a claim found by one only is marked for review; every quote must be found in the text, and the person reviews the claims.",
     "Step 2: the pasted text is compared with the linked page (sentences and numbers); a separate model call flags sentences that may come from another context; conclusions stated as fact without supporting data are flagged.",
     "Step 3: statements attributed to people or organizations are listed with the name and role as written; a speaker who is a partner, founder, executive or spokesperson of a company in the text, or the company itself, is marked as an interested source. The author handle is compared with the official X/Twitter account CoinGecko lists for the token; links are classified as primary or secondary; conflict-of-interest statements are found with a fixed phrase list; the article byline is compared with the page metadata.",
-    "Step 4: the thematic blocks run together and complement each other. The journalistic block always runs: it lists up to 5 factual statements and the source the text gives for each; CF3 and CF4 run in a minimal version, with official records only (Banco Central SGS for the Selic target and the national minimum wage) and the verdicts supported, refuted, conflicting evidence or insufficient evidence; published fact-checks (CF2) are not run in this version. The compliance block always runs: conflict of interest, interested sources, promotional, urgency or guarantee language and buy or sell recommendations, found with fixed phrase lists and recorded as context, never as a verdict. The News block runs when the text has crypto market numbers or a Solana token. The Brazilian market block runs when the text has B3 stock, Ibovespa or Selic numbers: found by fixed rules (no language model) and checked against brapi.dev daily closes and the Banco Central SGS Selic target and minimum wage; a weekly change is read as the publication week. The reputational block counts earlier reports from the same outlet or author in this database; it is not a rating. Each block can be switched off per analysis.",
+    "Step 4: the thematic blocks run together and complement each other. The journalistic block always runs: it lists up to 5 factual statements and the source the text gives for each; CF3 and CF4 run in a minimal version, with official records only (Banco Central SGS for the Selic target and the national minimum wage) and the verdicts supported, refuted, conflicting evidence or insufficient evidence; published fact-checks (CF2) are not run in this version. The compliance block always runs: conflict of interest, interested sources, promotional, urgency or guarantee language and buy or sell recommendations, found with fixed phrase lists and recorded as context, never as a verdict. The News block runs when the text has crypto market numbers or a Solana token. The Brazilian market block runs when the text has B3 stock, Ibovespa or Selic numbers: found by fixed rules (no language model) and checked against brapi.dev daily closes and the Banco Central SGS Selic target and minimum wage; a weekly change is read as the publication week. The reputational block counts earlier reports from the same outlet or author in this database; it is not a rating. Each block can be switched off per analysis. A coverage map counts the factual statements the blocks that ran resolve and those outside every thematic block that exists today, tagged by topic (politics, trade, law and regulation, technology, macroeconomy, companies) with a fixed word list: those are counted and listed, not analysed.",
     `Step 4 (News block rules): tolerances ${tol}. Volume outside tolerance is reported as a difference, not an error. Derivatives, chart levels, opinions and predictions are not checked; a prediction about a token gets the token's CoinGecko price when the report was made, and whether the text cites a source. A past price move is compared with the hourly range of the ${PRICE_LEVEL_WINDOW_SECONDS / 3600} hours before publication.`,
     `Step 5: values are taken from CoinGecko at the publication time. Data more than ${MAX_GAP_SECONDS.price / 3600} hours away is inconclusive. A result "concludes" only with a single data point within ${CONCLUDES_MAX_GAP_SECONDS / 60} minutes; otherwise it "indicates".`,
   ].join(" ");
@@ -110,7 +111,7 @@ function assemble(
   checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean; found_by_models: string[] })[],
   notCheckable: (NotCheckable & { level_context: unknown })[],
   check: { started_at: string; finished_at: string },
-  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null; compliance?: ComplianceBlock | null },
+  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null; compliance?: ComplianceBlock | null; coverage?: Coverage | null },
 ) {
   const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
   const br = step4.brMarket ?? [];
@@ -183,6 +184,7 @@ function assemble(
       step4_blocks: {
         plan: step4.plan,
         run: blocksLabel(step4.plan),
+        coverage: step4.coverage ?? null,
         synthesis: synthesis(step4.plan, {
           news: { checked: checked.length, confirmed: count("confirmed"), not_confirmed: checked.length - count("confirmed") },
           br_market: step4.brMarket
@@ -190,6 +192,7 @@ function assemble(
             : undefined,
           journalistic: step4.journalistic ? { facts: step4.journalistic.facts.length, with_source: step4.journalistic.facts.filter((f) => f.source_in_text).length, market_numbers_not_checked: step4.journalistic.facts.filter((f) => f.market_number_not_checked).length, summary: step4.journalistic.summary } : undefined,
           reputational: step4.reputational ? { earlier_reports: step4.reputational.records.reduce((a, t) => a + t.earlier_reports, 0) } : undefined,
+          coverage: step4.coverage ?? null,
           compliance: step4.compliance
             ? { interested: step4.compliance.interested_sources.length, promotional: step4.compliance.promotional.length, recommendations: step4.compliance.recommendations.length, conflict: provenance.authorship.conflict_of_interest.status }
             : undefined,
@@ -326,7 +329,18 @@ export async function buildReport(
   }
   // Compliance block: the author layer of step 2 read together (rules only, never a verdict).
   const compliance = plan.compliance.run ? complianceBlock(provenance, provenance.segmentation?.article_text ?? input.text) : null;
+  // Coverage map: what the blocks that ran resolve, and what is outside every block that exists today.
+  const done = (v: string) => v !== "inconclusive" && v !== "not_checked";
+  const coverage = coverageMap({
+    resolved: {
+      news: checked.filter((c) => done(c.verdict)).map((c) => c.quote),
+      br_market: (brMarket ?? []).filter((c) => done(c.verdict)).map((c) => c.quote),
+      journalistic: (journalistic?.facts ?? []).filter((f) => f.evidence.length > 0).map((f) => f.quote),
+    },
+    unresolvedFacts: facts.map((f) => f.quote).filter((q) => !(brMarket ?? []).some((c) => done(c.verdict) && (q.includes(c.quote) || c.quote.includes(q)))),
+    opinions: notCheckable.filter((n) => n.reason === "opinion_or_prediction").map((n) => n.quote),
+  });
   const finished_at = now().toISOString();
-  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket, compliance });
+  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket, compliance, coverage });
   return { report, sha256: sha256Hex(canonicalJson(report)) };
 }

@@ -80,3 +80,26 @@ test("preview for the review screen: counts without a model call", () => {
   assert.deepEqual(p.br_numbers.map((b) => b.metric), ["minimum_wage"]);
   assert.deepEqual(p.compliance, { promotional: 1, recommendations: 1, conflict_of_interest: "not_declared" });
 });
+
+import { coverage, topicsOf } from "../src/lib/report/coverage";
+// Real sentences from the G20 article checked on 14/12/2026 (investidor10), where no thematic block applies.
+test("coverage: facts outside every block are counted by topic, not analysed", () => {
+  assert.deepEqual(topicsOf("Em julho, os Estados Unidos impuseram tarifas sobre uma série de produtos brasileiros, depois de meses de negociação."), ["trade"]);
+  assert.deepEqual(topicsOf('"Uma nova bolha, desta vez associada à inteligência artificial, pode estar se formando", disse Lula.'), ["politics", "technology"]);
+  assert.deepEqual(topicsOf("Choveu muito ontem."), ["other"]);
+  const c = coverage({
+    resolved: { br_market: ["O salário mínimo é de R$ 1.621."], news: [] },
+    unresolvedFacts: [
+      "O presidente brasileiro foi o sétimo líder a discursar na sessão, a primeira da cúpula.",
+      "No fim de novembro, Washington propôs novas sobretaxas, incluindo uma alíquota de 10% sobre aeronaves prontas.",
+    ],
+    opinions: ['"Apostar na desregulamentação é uma receita para a catástrofe."'],
+  });
+  assert.equal(c.resolved.count, 1);
+  assert.deepEqual(c.resolved.by_block, { br_market: 1 });
+  assert.equal(c.outside_blocks.count, 2);
+  assert.deepEqual(c.outside_blocks.by_topic, { politics: 2, trade: 1 });
+  assert.deepEqual(c.opinions.by_topic, { law_and_regulation: 1 });
+  assert.equal(c.resolved_share, 0.33);
+  assert.match(c.sentence, /^1 of 3 factual statement\(s\) are resolved.*outside every thematic block DAMMA has today \(politics 2, trade 1\)/);
+});

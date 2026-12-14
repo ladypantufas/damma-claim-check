@@ -324,6 +324,24 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
 
         {r.steps.step4_blocks && (
           <Section n={4} title="Thematic blocks, read together">
+            {r.steps.step4_blocks.coverage && (
+              <div className="rounded-xl border border-line p-3 text-sm">
+                <p className="font-medium">What the blocks that ran can resolve</p>
+                <p>{r.steps.step4_blocks.coverage.sentence}</p>
+                {r.steps.step4_blocks.coverage.outside_blocks.count > 0 && (
+                  <details className="mt-1 text-ink-soft">
+                    <summary className="cursor-pointer">Outside the thematic blocks ({r.steps.step4_blocks.coverage.outside_blocks.count})</summary>
+                    <ul className="mt-1 flex flex-col gap-1">
+                      {r.steps.step4_blocks.coverage.outside_blocks.items.map((i) => (
+                        <li key={i.quote}>
+                          <span className="font-mono text-xs">[{i.topics.join(", ").replaceAll("_", " ")}]</span> &ldquo;{i.quote}&rdquo;
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            )}
             <ul className="flex flex-col gap-1 text-sm">
               {r.steps.step4_blocks.synthesis.lines.map((l) => <li key={l}>{l}</li>)}
             </ul>
@@ -368,7 +386,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             )}
             {r.steps.step4_journalistic_block.facts.length === 0 && <p className="text-sm text-ink-soft">No factual statements found.</p>}
             <ul className="flex flex-col gap-2 text-sm">
-              {r.steps.step4_journalistic_block.facts.map((f) => (
+              {r.steps.step4_journalistic_block.facts.filter((f) => !f.verdict || f.verdict !== "insufficient_evidence").map((f) => (
                 <li key={f.id}>
                   <span className="font-medium">{f.id}{f.verdict ? ` · ${CF4[f.verdict] ?? f.verdict}` : ""}:</span> &ldquo;{f.quote}&rdquo;
                   <span className="block pl-4 text-ink-soft">Source in the text: {f.source_in_text ?? "none given"}</span>
@@ -382,6 +400,20 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
                 </li>
               ))}
             </ul>
+            {r.steps.step4_journalistic_block.facts.some((f) => f.verdict === "insufficient_evidence") && (
+              <details className="text-sm text-ink-soft">
+                <summary className="cursor-pointer">
+                  Insufficient evidence, no official record in this version ({r.steps.step4_journalistic_block.facts.filter((f) => f.verdict === "insufficient_evidence").length})
+                </summary>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {r.steps.step4_journalistic_block.facts.filter((f) => f.verdict === "insufficient_evidence").map((f) => (
+                    <li key={f.id}>
+                      {f.id}: &ldquo;{f.quote}&rdquo; <span className="block pl-4">Source in the text: {f.source_in_text ?? "none given"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <ul className="text-xs text-ink-soft">
               {r.steps.step4_journalistic_block.not_run.map((x) => <li key={x.rule}>{x.rule} {x.name}: {x.reason}</li>)}
             </ul>
