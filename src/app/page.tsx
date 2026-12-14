@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { DammaLogo } from "@/components/DammaLogo";
 import { LangSwitch, T } from "@/lib/i18n";
+import { EXAMPLE_REPORT_ID } from "@/lib/demo";
 
 const sections = [
   {
@@ -47,6 +48,23 @@ export default function Home() {
             />
           </p>
         </header>
+
+        <section className="flex flex-col gap-3 rounded-2xl border border-line bg-accent-soft p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-semibold"><T en="See it working" pt="Veja funcionando" /></h2>
+            <p className="text-sm text-ink-soft">
+              <T en="A real CoinDesk article: 5 of 8 market numbers match CoinGecko. Its report is registered on Solana devnet." pt="Um artigo real da CoinDesk: 5 de 8 números de mercado batem com a CoinGecko. O laudo está registrado na devnet da Solana." />
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Link href={`/report/${EXAMPLE_REPORT_ID}`} className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white">
+              <T en="Example report" pt="Laudo de exemplo" />
+            </Link>
+            <Link href={`/verify?id=${EXAMPLE_REPORT_ID}`} className="rounded-full border border-accent px-4 py-2 text-sm font-medium text-accent">
+              <T en="Verify it on Solana" pt="Confira na Solana" />
+            </Link>
+          </div>
+        </section>
 
         <section className="grid gap-4 sm:grid-cols-3">
           {sections.map((s) => (
