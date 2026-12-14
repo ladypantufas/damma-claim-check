@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseArticle } from "../src/lib/article/parse";
+import { socialNetworkOf } from "../src/lib/article/social";
 import { decodeHtml } from "../src/lib/provenance/page";
 import { runProvenance } from "../src/lib/provenance";
 
@@ -107,4 +108,14 @@ test("parseArticle: tables come out one row per line, cells separated by TAB", (
   <p>Fonte: Plataforma Fictícia</p></article></body></html>`;
   const a = parseArticle(html, "https://d.com/t");
   assert.ok(a.text.includes("Código\tEmpresa\tVariação na semana\n\nAAAA3\tEmpresa A\t3,99%\n\nBBBB4\tEmpresa B\t-1,20%"), JSON.stringify(a.text.slice(-200)));
+});
+
+// Instagram post links cannot be read (sign-in wall): the person is told to paste the text (14/12/2026).
+test("social network links are recognised before fetching", () => {
+  assert.equal(socialNetworkOf("https://www.instagram.com/p/Dg0mTiIDvsV/?img_index=1"), "Instagram");
+  assert.equal(socialNetworkOf("https://x.com/someone/status/1"), "X");
+  assert.equal(socialNetworkOf("https://m.facebook.com/post"), "Facebook");
+  assert.equal(socialNetworkOf("https://www.coindesk.com/markets/x"), null);
+  assert.equal(socialNetworkOf("https://notinstagram.com/p/1"), null);
+  assert.equal(socialNetworkOf("not a url"), null);
 });
