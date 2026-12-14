@@ -51,3 +51,22 @@ test("reply note hides the raw HTTP code", () => {
   assert.match(linkFailNote("HTTP 403", pt), /leitura automática/);
   assert.match(linkFailNote("TimeoutError", en), /could not read/);
 });
+
+// Announcements and goals (Bianca, 14/12/2026): classified as such, never as a fact.
+import { announcementLine, postSummary } from "../src/lib/wallet/summary";
+
+const empty = { stock_claims: [], market_claims: [], tokens: [], targets: [], promotional: [], risk_signals: [], links: [] };
+
+test("a future goal is an announcement, not a fact (EN)", () => {
+  const lines = postSummary(empty, "Solana targets March 31, 2027 to bring post-quantum asset security to mainnet");
+  assert.deepEqual(lines, ["This looks like an announcement or a goal, not a fact. There is not enough data to confirm it."]);
+});
+
+test("a future goal in Portuguese answers in Portuguese", () => {
+  assert.match(announcementLine("A empresa pretende lançar a rede até 2027") ?? "", /^Isso parece um anúncio/);
+});
+
+test("a plain statement is not an announcement", () => {
+  assert.equal(announcementLine("Bitcoin closed the day at $90,000."), null);
+  assert.deepEqual(postSummary(empty, "gm frens"), ["No checkable number, token or promotional language in this content. Opinions are not rated."]);
+});

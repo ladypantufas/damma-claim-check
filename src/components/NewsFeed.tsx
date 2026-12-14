@@ -68,7 +68,7 @@ export default function NewsFeed() {
     ]);
     const reply: Comment = { who: "damma", text: "", at: new Date().toISOString() };
     if (textRes.status === "fulfilled") {
-      reply.lines = postSummary(textRes.value.post);
+      reply.lines = postSummary(textRes.value.post, post.text);
       reply.post_report = textRes.value.report_id;
       rememberReport({ id: textRes.value.report_id, kind: "article", title: post.text.split("\n")[0].slice(0, 90), checked_at: reply.at });
     } else reply.error = `${t("Check failed", "A checagem falhou")}: ${(textRes.reason as Error).message}`;
