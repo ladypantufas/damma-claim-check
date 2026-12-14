@@ -35,7 +35,7 @@ export function defaultBlocks(env = process.env.REPORT_BLOCKS): BlockConfig {
 
 export function planBlocks(
   cfg: BlockConfig,
-  facts: { marketClaims: number; tokens: number; outlet: string | null; author: string | null; brClaims?: number },
+  facts: { marketClaims: number; tokens: number; outlet: string | null; author: string | null; brClaims?: number; defiClaims?: number },
   lang: ReportLang = "en",
 ): Record<BlockName, BlockPlan> {
   const t = (en: string, pt: string) => tr(lang, en, pt);
@@ -45,9 +45,9 @@ export function planBlocks(
     journalistic: off("journalistic") ? switched : { run: true, reason: t("always runs", "sempre roda") },
     news: off("news")
       ? switched
-      : facts.marketClaims > 0 || facts.tokens > 0
-        ? { run: true, reason: t("the text has crypto market numbers or a Solana token", "o texto tem números de mercado cripto ou token Solana") }
-        : { run: false, reason: t("no crypto market numbers or Solana token in the text", "o texto não tem números de mercado cripto nem token Solana") },
+      : facts.marketClaims > 0 || facts.tokens > 0 || (facts.defiClaims ?? 0) > 0
+        ? { run: true, reason: t("the text has crypto market numbers, DeFi protocol numbers or a Solana token", "o texto tem números de mercado cripto, de protocolo DeFi ou token Solana") }
+        : { run: false, reason: t("no crypto market numbers, DeFi protocol numbers or Solana token in the text", "o texto não tem números de mercado cripto, de protocolo DeFi nem token Solana") },
     br_market: off("br_market")
       ? switched
       : (facts.brClaims ?? 0) > 0
@@ -86,6 +86,7 @@ export function synthesis(
   plan: Record<BlockName, BlockPlan>,
   r: {
     news?: { checked: number; confirmed: number; not_confirmed: number };
+    defi?: { checked: number; confirmed: number; not_confirmed: number };
     journalistic?: { facts: number; with_source: number; market_numbers_not_checked?: number; summary?: { supported: number; refuted: number; insufficient_evidence: number; conflicting_evidence_or_cherry_picking: number } };
     br_market?: { checked: number; confirmed: number; inaccurate: number; differs: number; not_checked?: number };
     reputational?: { earlier_reports: number };
@@ -102,6 +103,13 @@ export function synthesis(
       t(
         `News block: ${r.news.checked} market claim(s) cross-checked with CoinGecko, ${r.news.confirmed} confirmed, ${r.news.not_confirmed} not confirmed or inconclusive.`,
         `Bloco News: ${r.news.checked} afirmação(ões) de mercado conferida(s) com a CoinGecko, ${r.news.confirmed} confirmada(s), ${r.news.not_confirmed} não confirmada(s) ou inconclusiva(s).`,
+      ),
+    );
+  if (plan.news.run && r.defi && r.defi.checked > 0)
+    lines.push(
+      t(
+        `DeFi protocol numbers: ${r.defi.checked} compared with DefiLlama, ${r.defi.confirmed} match, ${r.defi.not_confirmed} do not match or are inconclusive.`,
+        `Números de protocolos DeFi: ${r.defi.checked} comparado(s) com a DefiLlama, ${r.defi.confirmed} batem, ${r.defi.not_confirmed} não batem ou são inconclusivo(s).`,
       ),
     );
   if (plan.br_market?.run && r.br_market) {

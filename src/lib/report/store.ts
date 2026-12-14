@@ -89,6 +89,11 @@ export async function saveReport(r: StoredReport, hash: string, topicBlock = "ne
   for (const [i, c] of (rep.steps.step4_br_market_block?.claims ?? []).entries()) {
     statements.push([CLAIM_SQL, [rep.report_id, `br${i + 1}`, c.metric, c.claimed_value, c.verdict, c.evidence_strength, 0, 0, c.asset]]);
   }
+  // DeFi protocol numbers (DefiLlama, 14/12/2026) count in the track record too. Found by rules, so 0 models.
+  const defi = (rep.steps as { step4_defi_block?: { claims: { metric: string; claimed_value: number; verdict: string; evidence_strength: string; protocol: { slug: string } }[] } }).step4_defi_block?.claims ?? [];
+  for (const [i, c] of defi.entries()) {
+    statements.push([CLAIM_SQL, [rep.report_id, `df${i + 1}`, c.metric, c.claimed_value, c.verdict, c.evidence_strength, 0, 0, c.protocol.slug]]);
+  }
   // One transaction (13/12/2026): a failure halfway never leaves a report without its claims.
   await db.batch(statements);
 }

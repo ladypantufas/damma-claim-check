@@ -115,7 +115,7 @@ test("report language follows the content: Portuguese in, Portuguese out", async
   const c = coverage({ resolved: {}, unresolvedFacts: ["O governo propôs novas tarifas."], opinions: [] }, "pt");
   assert.match(c.sentence, /^0 de 1 afirmação\(ões\) factual\(is\).*\(política 1, comércio 1\): contadas, não analisadas\.$/);
   const plan = planBlocks({}, { marketClaims: 0, tokens: 0, outlet: null, author: null }, "pt");
-  assert.equal(plan.news.reason, "o texto não tem números de mercado cripto nem token Solana");
+  assert.equal(plan.news.reason, "o texto não tem números de mercado cripto, de protocolo DeFi nem token Solana");
   assert.match(synthesis(plan, { coverage: c, compliance: { interested: 0, promotional: 1, recommendations: 0, conflict: "not_declared" } }, "pt").lines[1], /^Bloco de compliance: conflito de interesse não declarado/);
   const comp = complianceBlock(prov(), POST, "pt");
   assert.equal(comp.rules.find((r) => r.rule === "AU4")!.name, "Recomendação de compra ou venda");
