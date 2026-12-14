@@ -29,3 +29,14 @@ export function postSummary(r: Pick<PostReport, "stock_claims" | "market_claims"
   if (!lines.length) lines.push("No checkable number, token or promotional language in this content. Opinions are not rated.");
   return lines;
 }
+
+/** Plain words for a linked page that could not be read; the raw HTTP detail stays out of the reply. */
+export function linkFailNote(detail: string, t: (en: string, pt: string) => string): string {
+  const head = t("We could not read the linked page", "Não conseguimos ler a página do link");
+  if (/HTTP (429|503)/.test(detail))
+    return `${head}: ${t("the site is busy right now. Try again in a few minutes. The content's own text was checked above.", "o site está ocupado agora. Tente de novo em alguns minutos. O texto do conteúdo foi checado acima.")}`;
+  if (/HTTP (401|403)/.test(detail))
+    return `${head}: ${t("the site does not allow automated reading. The content's own text was checked above.", "o site não permite leitura automática. O texto do conteúdo foi checado acima.")}`;
+  if (/HTTP 404/.test(detail)) return `${head}: ${t("the page was not found.", "a página não foi encontrada.")}`;
+  return `${head}. ${t("The content's own text was checked above.", "O texto do conteúdo foi checado acima.")}`;
+}

@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FEED, callsDamma, linkOf, type FeedPost } from "@/lib/wallet/feed";
-import { postSummary } from "@/lib/wallet/summary";
+import { linkFailNote, postSummary } from "@/lib/wallet/summary";
 import { checkLink, checkText } from "@/lib/wallet/run";
 import { rememberReport } from "@/lib/history";
 import { useLang } from "@/lib/i18n";
@@ -79,7 +79,7 @@ export default function NewsFeed() {
         `Read the linked page${linkRes.value.site ? ` (${linkRes.value.site})` : ""}: ${linkRes.value.claims} market number(s) found and checked.`,
         `Lemos a página do link${linkRes.value.site ? ` (${linkRes.value.site})` : ""}: ${linkRes.value.claims} número(s) de mercado encontrados e checados.`,
       );
-    } else if (linkRes.status === "rejected") reply.link_note = `${t("Could not check the linked page", "Não foi possível checar a página do link")}: ${(linkRes.reason as Error).message}`;
+    } else if (linkRes.status === "rejected") reply.link_note = linkFailNote((linkRes.reason as Error).message, t);
     save((th) => ({ ...th, [post.id]: (th[post.id] ?? []).map((c) => (c === placeholder || (c.pending && c.at === now) ? reply : c)) }));
   }
 
@@ -156,3 +156,4 @@ function ContentCard({ post, comments, onComment }: { post: FeedPost; comments: 
     </article>
   );
 }
+
