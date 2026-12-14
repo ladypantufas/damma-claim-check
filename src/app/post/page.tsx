@@ -8,9 +8,11 @@ import Link from "next/link";
 import type { PostReport, Verdict } from "@/lib/post/check";
 import RegisterPanel from "@/components/RegisterPanel";
 import { DammaLogo } from "@/components/DammaLogo";
+import ReportNav from "@/components/ReportNav";
+import { reportTitle } from "@/lib/history";
 
 const VERDICT: Record<Verdict, { label: string; cls: string }> = {
-  consistent: { label: "Matches the data", cls: "bg-accent-soft text-accent" },
+  consistent: { label: "Matches the data", cls: "bg-ok-soft text-ok" },
   inaccurate: { label: "Differs from the data", cls: "bg-warn-soft text-warn" },
   imprecise: { label: "Imprecise", cls: "bg-warn-soft text-warn" },
   misleading: { label: "Misleading", cls: "bg-warn-soft text-warn" },
@@ -219,6 +221,7 @@ export default function PostPage() {
 
             <p className="font-mono text-xs text-ink-soft">Report {r.report_id}{r.saved ? "" : " (not saved)"} · checked {r.created_at} · {r.version} · SHA-256 {r.sha256} · {r.data_sources.length} data queries</p>
             {r.saved && <RegisterPanel reportId={r.report_id} sha256={r.sha256} />}
+            {r.saved && <ReportNav entry={{ id: r.report_id, kind: "post", title: reportTitle(null, text), checked_at: r.created_at }} />}
           </>
         )}
       </main>

@@ -11,12 +11,14 @@ import type { StoredReport } from "@/lib/report/build";
 import { divergenceText } from "@/lib/market-br/check";
 import RegisterPanel from "@/components/RegisterPanel";
 import { DammaLogo } from "@/components/DammaLogo";
+import ReportNav from "@/components/ReportNav";
+import { reportTitle } from "@/lib/history";
 
 type Report = StoredReport["report"];
 type CheckedClaim = Report["steps"]["step5_cross_check"]["claims"][number];
 
 const VERDICT: Record<string, { label: string; help: string; cls: string }> = {
-  confirmed: { label: "Confirmed", help: "Matches CoinGecko data within the tolerance.", cls: "bg-accent-soft text-accent" },
+  confirmed: { label: "Confirmed", help: "Matches CoinGecko data within the tolerance.", cls: "bg-ok-soft text-ok" },
   overstated: { label: "Overstated", help: "Outside the tolerance, in the direction that favors the text's story.", cls: "bg-warn-soft text-warn" },
   inaccurate: { label: "Inaccurate", help: "Outside the tolerance.", cls: "bg-warn-soft text-warn" },
   differs_from_coingecko: { label: "Differs from CoinGecko", help: "Volume differs between data sources; this is not called an error.", cls: "bg-line text-foreground" },
@@ -33,7 +35,7 @@ const CF4: Record<string, string> = {
 };
 
 const PLAIN: Record<string, { label: string; cls: string }> = {
-  confirmed: { label: "\u2713 Matches", cls: "bg-accent-soft text-accent" },
+  confirmed: { label: "\u2713 Matches", cls: "bg-ok-soft text-ok" },
   overstated: { label: "\u2191 Higher than the data", cls: "bg-warn-soft text-warn" },
   inaccurate: { label: "\u2717 Does not match", cls: "bg-warn-soft text-warn" },
   differs_from_coingecko: { label: "\u2260 Differs from CoinGecko", cls: "bg-warn-soft text-warn" },
@@ -46,8 +48,8 @@ function headline(s: Report["summary"]) {
   const n = s.claims_checked;
   if (n === 0) return { tag: "No market numbers to check", cls: "bg-line text-ink-soft", text: "This text has no market numbers we could compare with market data." };
   const text = `${s.confirmed} of ${n} market number${n === 1 ? "" : "s"} match the market data`;
-  if (s.confirmed === n) return { tag: "Numbers match", cls: "bg-accent-soft text-accent", text };
-  if (s.overstated + s.inaccurate === 0) return { tag: "Mostly matches", cls: "bg-accent-soft text-accent", text };
+  if (s.confirmed === n) return { tag: "Numbers match", cls: "bg-ok-soft text-ok", text };
+  if (s.overstated + s.inaccurate === 0) return { tag: "Mostly matches", cls: "bg-ok-soft text-ok", text };
   return { tag: "Some numbers do not match", cls: "bg-warn-soft text-warn", text };
 }
 
@@ -172,6 +174,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
         <header className="flex flex-col gap-2">
           <DammaLogo />
+          <ReportNav entry={{ id, kind: "article", title: reportTitle(r.input.article_url, r.input.text), checked_at: r.created_at }} />
           <h1 className="text-3xl font-semibold">Claim check report</h1>
           <p className="text-ink-soft">
             This report checks the market numbers in a text against CoinGecko data at the time it was published. It
@@ -182,7 +185,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             <p className="text-2xl font-semibold">{h.text}</p>
             {s.claims_checked > 0 && (
               <div className="flex h-2.5 overflow-hidden rounded-full bg-card" aria-hidden>
-                <div className="bg-accent" style={{ flex: s.confirmed }} />
+                <div className="bg-ok" style={{ flex: s.confirmed }} />
                 <div className="bg-warn" style={{ flex: s.overstated + s.inaccurate + s.differs_from_coingecko + (s.differs_from_cited_source ?? 0) }} />
                 <div className="bg-line" style={{ flex: s.inconclusive }} />
               </div>
