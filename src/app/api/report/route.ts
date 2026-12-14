@@ -10,6 +10,7 @@ import { buildReport } from "@/lib/report/build";
 import { BLOCK_NAMES } from "@/lib/report/blocks";
 import { findReportByInput, inputHash, saveReport } from "@/lib/report/store";
 import { rateLimit } from "@/lib/ratelimit";
+import { loadPostReport } from "@/lib/post/store";
 
 const MAX_CHARS = 15000; // long articles (real case 12/12/2026: 8,591 characters)
 const str = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : null);
@@ -28,7 +29,13 @@ export async function POST(request: Request) {
   // Optional per-analysis switch: { "blocks": { "news": false } }. Only known block names, only false counts.
   const rawBlocks = (body?.blocks ?? {}) as Record<string, unknown>;
   const blocks = Object.fromEntries(BLOCK_NAMES.filter((b) => rawBlocks[b] === false).map((b) => [b, false]));
-  const input = { text, author_handle: str(body?.author_handle), published_at: publishedAt, article_url: str(body?.article_url), ...(body?.text_source === "link" && str(body?.article_url) ? { text_source: "link" as const } : {}), ...(Object.keys(blocks).length ? { blocks } : {}) };
+  // Text or post (14/12/2026): the post check of the same text joins FinaNews (SEC 13F, Tesouro Direto,
+  // cashtag tokens). With no publication time, data is compared at the time of the post check, and the report says so.
+  const postId = str(body?.post_report_id);
+  const post = postId ? await loadPostReport(postId) : null;
+  if (postId && (!post || post.text.trim() !== text)) return Response.json({ error: "The post check does not match this text." }, { status: 400 });
+  const at = publishedAt ?? post?.created_at ?? null;
+  const input = { text, author_handle: str(body?.author_handle), published_at: at, ...(post ? { post_report_id: post.report_id } : {}), ...(post && !publishedAt ? { published_at_source: "check_time" as const } : {}), article_url: str(body?.article_url), ...(body?.text_source === "link" && str(body?.article_url) ? { text_source: "link" as const } : {}), ...(Object.keys(blocks).length ? { blocks } : {}) };
   try {
     const { claims } = revalidateReviewed(body.claims, text);
     // Same input already analyzed: return it, no model quota spent.
@@ -37,7 +44,7 @@ export async function POST(request: Request) {
     if (known) return Response.json({ report_id: known.report.report_id, sha256: known.sha256, reused: true });
     const extraction = await extractClaims(text); // step 1 (cached)
     const provenance = await runProvenance({ ...input, text_source: input.text_source, contract_addresses: claims.map((c) => c.contract_address ?? "").filter(Boolean) }); // steps 2 and 3
-    const stored = await buildReport(input, extraction, claims, provenance); // steps 4, 5 and 6
+    const stored = await buildReport(input, extraction, claims, provenance, { post }); // steps 4, 5 and 6
     await saveReport(stored, hash, stored.report.steps.step4_blocks.run);
     return Response.json({ report_id: stored.report.report_id, sha256: stored.sha256 });
   } catch (e) {

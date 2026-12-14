@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { checkLink, checkPostText } from "@/lib/wallet/run";
+import { checkLink, checkText } from "@/lib/wallet/run";
 import { DammaLogo } from "@/components/DammaLogo";
 import BlockPicker from "@/components/BlockPicker";
 import { useLang } from "@/lib/i18n";
@@ -37,9 +37,9 @@ export default function DammaAccount() {
         const r = await checkLink(value, withAuthors ? handle() : null, withAuthors);
         router.push(`/report/${r.report_id}`);
       } else {
-        const r = await checkPostText(value, withAuthors ? handle() : null);
-        if (!r.saved) throw new Error(t("The check ran but could not be saved. Try again.", "A checagem rodou, mas não foi salva. Tente de novo."));
-        router.push(`/post?id=${r.report_id}`);
+        // Text or post: the same report with three blocks as a link (14/12/2026).
+        const r = await checkText(value, withAuthors ? handle() : null, withAuthors);
+        router.push(`/report/${r.report_id}`);
       }
     } catch (e) {
       setError((e as Error).message);
@@ -66,7 +66,7 @@ export default function DammaAccount() {
           <section className="flex flex-col gap-3 rounded-3xl border border-accent bg-card p-6 shadow-sm">
             <p className="text-sm text-ink-soft">{t("From your @damma reply in the wallet. Each report can be registered on Solana devnet and verified by anyone.", "Da sua resposta @damma na carteira. Cada laudo pode ser registrado na devnet da Solana e conferido por qualquer pessoa.")}</p>
             <div className="flex flex-wrap gap-3">
-              {ids.post && <Link href={`/post?id=${ids.post}`} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white">{t("Open the post report", "Abrir o laudo do post")}</Link>}
+              {ids.post && <Link href={`/report/${ids.post}`} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white">{t("Open the post report", "Abrir o laudo do post")}</Link>}
               {ids.report && <Link href={`/report/${ids.report}`} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white">{t("Open the report of the linked page", "Abrir o laudo da página do link")}</Link>}
             </div>
           </section>

@@ -14,6 +14,27 @@ async function call<T>(url: string, body: unknown): Promise<T> {
 export const checkPostText = (text: string, author: string | null) =>
   call<PostReport & { saved?: boolean }>("/api/post", { text, author_handle: author });
 
+/**
+ * Text or post (14/12/2026, Bianca): one report with the three blocks, like a link. The post check
+ * runs first (SEC 13F, Tesouro Direto, cashtag tokens) and is stored; then the full report reads
+ * the same text and keeps the post check inside FinaNews. Returns the report id (/report/{id}).
+ */
+export async function checkText(text: string, author: string | null = null, withAuthors = true, publishedAt: string | null = null): Promise<{ report_id: string; post: PostReport & { saved?: boolean } }> {
+  const post = await checkPostText(text, author);
+  if (!post.saved) throw new Error("The post check ran but could not be saved. Try again.");
+  const extracted = await call<{ claims: unknown[] }>("/api/extract", { text: post.text });
+  const report = await call<{ report_id: string }>("/api/report", {
+    text: post.text,
+    claims: extracted.claims,
+    author_handle: author,
+    published_at: publishedAt,
+    article_url: null,
+    post_report_id: post.report_id,
+    ...(withAuthors ? {} : { blocks: { reputational: false } }),
+  });
+  return { report_id: report.report_id, post };
+}
+
 export interface LinkCheck { report_id: string; title: string | null; site: string | null; claims: number }
 
 /** Read a link and build the full report, with the claims exactly as DAMMA extracted them. */

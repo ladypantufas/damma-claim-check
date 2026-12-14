@@ -10,7 +10,7 @@ import Link from "next/link";
 import { Keypair } from "@solana/web3.js";
 import { FEED, CAPTURED_AT, CAPTURE_SOURCE, callsDamma, linkOf, type FeedPost } from "@/lib/wallet/feed";
 import { postSummary } from "@/lib/wallet/summary";
-import { accountUrl, checkLink, checkPostText } from "@/lib/wallet/run";
+import { accountUrl, checkLink, checkText } from "@/lib/wallet/run";
 
 const WALLET_KEY = "damma-wallet-devnet"; // same key as the Solana registration panel
 const THREAD_KEY = "damma-wallet-news-v1";
@@ -74,13 +74,13 @@ export default function WalletPage() {
     // Check everything: the post's own text, and the link it shares (full report).
     const url = linkOf(post);
     const [postRes, linkRes] = await Promise.allSettled([
-      checkPostText(post.text, post.author),
+      checkText(post.text, post.author), // the post gets the full report with three blocks (14/12/2026)
       url ? checkLink(url, post.author) : Promise.resolve(null),
     ]);
     const reply: Comment = { who: "damma", text: "", at: new Date().toISOString() };
     if (postRes.status === "fulfilled") {
-      reply.lines = postSummary(postRes.value);
-      reply.post_report = postRes.value.saved ? postRes.value.report_id : null;
+      reply.lines = postSummary(postRes.value.post);
+      reply.post_report = postRes.value.report_id;
     } else reply.error = `Post check failed: ${(postRes.reason as Error).message}`;
     if (linkRes.status === "fulfilled" && linkRes.value) {
       reply.link_report = linkRes.value.report_id;
