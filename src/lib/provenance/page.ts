@@ -45,6 +45,12 @@ export function isSafePublicUrl(raw: string): boolean {
   return true;
 }
 
+/** Wait before the single retry: the site's Retry-After in seconds, capped at 3 s; 1.5 s if absent. */
+export function retryWaitMs(retryAfter: string | null): number {
+  const secs = Number(retryAfter);
+  return Number.isFinite(secs) && secs > 0 ? Math.min(secs, 3) * 1000 : 1500;
+}
+
 export async function fetchPublicPage(url: string | null): Promise<PageResult> {
   const fail = (detail: string): PageResult => ({ ok: false, html: "", final_url: null, detail });
   if (!url) return fail("No link was given.");
@@ -56,13 +62,23 @@ export async function fetchPublicPage(url: string | null): Promise<PageResult> {
     let res: Response | null = null;
     for (let hop = 0; hop < 4; hop++) {
       res = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: HEADERS });
+      // Busy sites answer 429 or 503 (14/12/2026, solana.com): wait what they ask, at most 3 s, and try once more.
+      if (res.status === 429 || res.status === 503) {
+        await new Promise((r) => setTimeout(r, retryWaitMs(res!.headers.get("retry-after"))));
+        res = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: HEADERS });
+      }
       const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
       if (!next) break;
       current = new URL(next, current).toString();
       if (!isSafePublicUrl(current)) return fail("The link redirects to a page that is not public https.");
     }
     if (!res || !res.ok) {
-      const why = res?.status === 401 || res?.status === 403 ? " The site refuses automated reading; paste the text instead." : "";
+      const why =
+        res?.status === 401 || res?.status === 403
+          ? " The site refuses automated reading; paste the text instead."
+          : res?.status === 429 || res?.status === 503
+            ? " The site is busy and asked us to wait; try again in a few minutes or paste the text."
+            : "";
       return fail(`The page could not be read (HTTP ${res?.status ?? "none"}).${why}`);
     }
     const bytes = new Uint8Array(await res.arrayBuffer()).subarray(0, MAX_BYTES);
