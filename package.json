@@ -10,7 +10,8 @@
     "test": "tsx --test tests/*.test.ts",
     "db:check": "tsx scripts/db-check.ts",
     "issuer:new": "tsx scripts/issuer-new.ts",
-    "verify": "tsx scripts/verify.ts"
+    "verify": "tsx scripts/verify.ts",
+    "deploy": "bash scripts/deploy.sh"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

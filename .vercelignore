@@ -1,0 +1,5 @@
+# Files the Vercel CLI must not upload (git-ignored local data and secrets).
+.data
+.cache
+.env*
+!.env.example
