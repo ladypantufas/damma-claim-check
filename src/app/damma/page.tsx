@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { checkLink, checkPostText } from "@/lib/wallet/run";
+import { DammaLogo } from "@/components/DammaLogo";
 
 const STEPS = [
   ["Integrity", "Was the text changed from the page it came from? (AI-generated content is not detected yet.)"],
@@ -55,7 +56,7 @@ export default function DammaAccount() {
     <div className="flex flex-1 flex-col">
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-10">
         <header className="flex flex-col gap-2">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">DAMMA</p>
+          <DammaLogo />
           <h1 className="text-3xl font-semibold">{hasCheck ? "Your check is ready." : "Check what you read, before you act on it."}</h1>
         </header>
 

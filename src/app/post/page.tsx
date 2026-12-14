@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { PostReport, Verdict } from "@/lib/post/check";
 import RegisterPanel from "@/components/RegisterPanel";
+import { DammaLogo } from "@/components/DammaLogo";
 
 const VERDICT: Record<Verdict, { label: string; cls: string }> = {
   consistent: { label: "Matches the data", cls: "bg-accent-soft text-accent" },
@@ -55,7 +56,7 @@ export default function PostPage() {
     <div className="flex flex-1 flex-col">
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
         <header className="flex flex-col gap-2">
-          <Link href="/" className="font-mono text-xs uppercase tracking-[0.2em] text-accent">DAMMA Wallet</Link>
+          <DammaLogo />
           <h1 className="text-3xl font-semibold">Check a post</h1>
           <p className="text-ink-soft">
             Paste a post you saw: an insider trade, a stock move, a token tip. We check it against SEC filings, daily prices and

@@ -1,6 +1,7 @@
 // Home: DAMMA Wallet shell. Features arrive in later stages.
 
 import Link from "next/link";
+import { DammaLogo } from "@/components/DammaLogo";
 
 const sections = [
   {
@@ -33,9 +34,7 @@ export default function Home() {
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-6 py-12">
         <header className="flex flex-col gap-3">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">
-            DAMMA Wallet
-          </p>
+          <DammaLogo />
           <h1 className="text-4xl font-semibold leading-tight">
             Verified news for the Solana tokens you watch.
           </h1>
