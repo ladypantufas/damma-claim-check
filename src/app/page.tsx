@@ -35,6 +35,7 @@ export default function Home() {
           <div className="flex items-center justify-between gap-4">
             <DammaLogo />
             <div className="flex items-center gap-3">
+              <Link href="/about" className="text-sm hover:text-accent"><T en="What we deliver" pt="O que entregamos" /></Link>
               <LangSwitch />
               <Link href="/reports" className="rounded-full border border-line bg-card px-4 py-1.5 text-sm"><T en="My reports" pt="Meus laudos" /></Link>
             </div>

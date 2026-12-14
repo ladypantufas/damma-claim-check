@@ -9,7 +9,7 @@ const STEPS = [
   ["Integrity", "Was the text changed from the page it came from? (AI-generated content is not detected yet.)", "Integridade", "O texto foi alterado em relação à página de origem? (Conteúdo gerado por IA ainda não é detectado.)"],
   ["Sources and authors", "Who said it, and do they have an interest in it?", "Fontes e autores", "Quem disse, e tem interesse no assunto?"],
   ["Thematic module", "The rules of the field. Here: market claims, checked against CoinGecko, SEC filings and daily prices.", "Módulo temático", "As regras da área. Aqui: afirmações de mercado, checadas com CoinGecko, registros da SEC e preços diários."],
-  ["Report", "Data, method and result, in plain language.", "Laudo", "Dados, método e resultado, em linguagem simples."],
+  ["Report", "Data and result, in plain language.", "Laudo", "Dados e resultado, em linguagem simples."],
   ["On-chain record", "The report's SHA-256 is written on Solana, so anyone can verify it was never changed.", "Registro on-chain", "O SHA-256 do laudo é gravado na Solana, e qualquer pessoa pode conferir que ele nunca foi alterado."],
   ["Delivery", "A link anyone can open, inside any wallet or app.", "Entrega", "Um link que qualquer pessoa abre, dentro de qualquer carteira ou app."],
 ];
@@ -41,7 +41,7 @@ export default function HowDammaChecks() {
 
         <section className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5 text-sm">
           <h2 className="text-lg font-semibold">{t("For wallets and apps", "Para carteiras e apps")}</h2>
-          <p className="text-ink-soft">{t("The demo wallet calls the same public routes any wallet can call:", "A carteira demo chama as mesmas rotas públicas que qualquer carteira pode chamar:")}</p>
+          <p className="text-ink-soft">{t("DAMMA News calls the same public routes a partner wallet could call:", "A DAMMA News chama as mesmas rotas públicas que uma carteira parceira poderia chamar:")}</p>
           <pre className="overflow-x-auto rounded-lg bg-foreground p-3 font-mono text-xs text-white">{`POST /api/post    { "text": "...", "author_handle": "..." }
 POST /api/article { "url": "https://..." }  → /api/extract → /api/report`}</pre>
           <Link href="/news" className="w-fit underline">{t("Go to DAMMA News", "Ir para a DAMMA News")}</Link>
