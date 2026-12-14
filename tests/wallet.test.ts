@@ -29,7 +29,7 @@ test("feed: every captured post links to its original Farcaster cast", () => {
 const empty = { stock_claims: [], market_claims: [], tokens: [], targets: [], promotional: [], risk_signals: [], links: [] };
 
 test("postSummary: nothing checkable says so, opinions are not rated", () => {
-  assert.deepEqual(postSummary(empty), ["No checkable number, token or promotional language in this post. Opinions are not rated."]);
+  assert.deepEqual(postSummary(empty), ["No checkable number, token or promotional language in this content. Opinions are not rated."]);
 });
 
 test("postSummary: counts, token, prediction and promotional words", () => {

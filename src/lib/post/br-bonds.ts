@@ -168,7 +168,7 @@ export async function checkBonds(text: string, deps: BondDeps = {}): Promise<{ i
       items.push({
         quote: b.quote,
         verdict: "not_checked",
-        detail: !rows.length ? "The Tesouro Direto rates could not be read." : maturities.length > 1 ? `More than one ${typeName(b)} matures in ${b.year} (${maturities.map(br).join(", ")}): the post does not say which.` : `No ${typeName(b)} maturing in ${b.year} in the Tesouro Direto offer of the last ${DATES_READ} business days.`,
+        detail: !rows.length ? "The Tesouro Direto rates could not be read." : maturities.length > 1 ? `More than one ${typeName(b)} matures in ${b.year} (${maturities.map(br).join(", ")}): the content does not say which.` : `No ${typeName(b)} maturing in ${b.year} in the Tesouro Direto offer of the last ${DATES_READ} business days.`,
         data: { claimed_rate: b.rate },
       });
       continue;
@@ -179,7 +179,7 @@ export async function checkBonds(text: string, deps: BondDeps = {}): Promise<{ i
     const data = { claimed_rate: b.rate, latest_rate: latest.buy_rate, latest_date: latest.base_date, matched_date: match?.base_date ?? null, maturity: latest.maturity };
     if (match) {
       const when = match.base_date === latest.base_date ? `the latest rate (${br(latest.base_date)})` : `the rate of ${br(match.base_date)}; the latest (${br(latest.base_date)}) is ${fmt(latest.buy_rate)}`;
-      items.push({ quote: b.quote, verdict: "consistent", detail: `${name}: ${fmt(b.rate)} is the Tesouro Direto buy rate, ${when}. The post gives no date, so it is compared with the last ${DATES_READ} business days.`, data });
+      items.push({ quote: b.quote, verdict: "consistent", detail: `${name}: ${fmt(b.rate)} is the Tesouro Direto buy rate, ${when}. The content gives no date, so it is compared with the last ${DATES_READ} business days.`, data });
     } else {
       const diff = Math.abs(latest.buy_rate - b.rate);
       const range = series.map((r) => r.buy_rate);
@@ -199,7 +199,7 @@ export async function checkBonds(text: string, deps: BondDeps = {}): Promise<{ i
   let breakEven: number | null = null;
   for (const e of evens) {
     if (!pre || !real) {
-      items.push({ quote: e.quote, verdict: "not_checked", detail: "The post does not give both a Prefixado and an IPCA+ rate for the same year, so the break-even cannot be computed.", data: { claimed: e.claimed } });
+      items.push({ quote: e.quote, verdict: "not_checked", detail: "The content does not give both a Prefixado and an IPCA+ rate for the same year, so the break-even cannot be computed.", data: { claimed: e.claimed } });
       continue;
     }
     const computed = ((1 + pre.rate / 100) / (1 + real.rate / 100) - 1) * 100;
@@ -208,7 +208,7 @@ export async function checkBonds(text: string, deps: BondDeps = {}): Promise<{ i
     items.push({
       quote: e.quote,
       verdict: ok ? "consistent" : Math.abs(computed - e.claimed) <= 0.1 ? "imprecise" : "inaccurate",
-      detail: `(1 + ${fmt(pre.rate)}) ÷ (1 + ${fmt(real.rate)}) − 1 = ${fmt(computed)} a year${ok ? ", as the post says" : `, not ${fmt(e.claimed)}`}. Simple comparison: it ignores income tax, fees and the dates of each payment.`,
+      detail: `(1 + ${fmt(pre.rate)}) ÷ (1 + ${fmt(real.rate)}) − 1 = ${fmt(computed)} a year${ok ? ", as the content says" : `, not ${fmt(e.claimed)}`}. Simple comparison: it ignores income tax, fees and the dates of each payment.`,
       data: { claimed: e.claimed, computed, fixed_rate: pre.rate, real_rate: real.rate },
     });
   }
@@ -252,6 +252,6 @@ export async function checkBonds(text: string, deps: BondDeps = {}): Promise<{ i
     }
     items.push({ quote: c.quote, verdict: wrong ? "inaccurate" : missing ? "not_checked" : "consistent", detail: parts.join(" "), data: { level, direction: c.direction, against: c.against } });
   }
-  notes.push("Treasury bond rates change every business day; a post without a date is compared with the last two weeks of Tesouro Direto offers. Future inflation is a prediction: DAMMA checks the numbers used, never whether inflation will pass the break-even.");
+  notes.push("Treasury bond rates change every business day; content without a date is compared with the last two weeks of Tesouro Direto offers. Future inflation is a prediction: DAMMA checks the numbers used, never whether inflation will pass the break-even.");
   return { items, notes, sources };
 }

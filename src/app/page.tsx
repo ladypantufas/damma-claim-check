@@ -4,16 +4,17 @@ import Link from "next/link";
 import { DammaLogo } from "@/components/DammaLogo";
 import { LangSwitch, T } from "@/lib/i18n";
 import { EXAMPLE_REPORT_ID } from "@/lib/demo";
+import PartnerBlock from "@/components/PartnerBlock";
 
 const sections = [
   {
-    title: ["Open the demo wallet", "Abrir a carteira demo"],
-    body: ["A demo wallet with a News tab of real public posts. Reply @damma to any post and get a report you can verify on Solana.", "Uma carteira demo com uma aba News de posts públicos reais. Responda @damma em qualquer post e receba um laudo que pode ser conferido na Solana."],
-    href: "/wallet",
+    title: ["DAMMA News", "DAMMA News"],
+    body: ["Real public content with the DAMMA seal on what was checked. Call @damma in the comments and get a report you can verify on Solana.", "Conteúdos públicos reais, com o selo DAMMA no que já foi checado. Chame @damma nos comentários e receba um laudo que pode ser conferido na Solana."],
+    href: "/news",
   },
   {
     title: ["Check content", "Checar conteúdo"],
-    body: ["Paste a link, an article or a post you saw. Check the content alone, or the content and its authors, and get a report.", "Cole um link, uma matéria ou um post que você viu. Cheque só o conteúdo, ou o conteúdo e os autores, e receba um laudo."],
+    body: ["Paste a link or any content you saw. Check the content alone, or the content and its authors, and get a report.", "Cole um link ou qualquer conteúdo que você viu. Cheque só o conteúdo, ou o conteúdo e os autores, e receba um laudo."],
     href: "/damma",
   },
   {
@@ -26,7 +27,7 @@ export default function Home() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="bg-warn-soft px-4 py-2 text-center text-sm font-medium text-warn">
-        <T en="Demo wallet, devnet only. Never send real funds." pt="Carteira demo, só devnet. Nunca envie fundos reais." />
+        <T en="Hackathon demo: Solana records go to devnet, the test network." pt="Demo do hackathon: os registros na Solana vão para a devnet, a rede de testes." />
       </div>
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-6 py-12">
@@ -53,7 +54,7 @@ export default function Home() {
           <div>
             <h2 className="font-semibold"><T en="See it working" pt="Veja funcionando" /></h2>
             <p className="text-sm text-ink-soft">
-              <T en="A real CoinDesk article: 5 of 8 market numbers match CoinGecko. Its report is registered on Solana devnet." pt="Um artigo real da CoinDesk: 5 de 8 números de mercado batem com a CoinGecko. O laudo está registrado na devnet da Solana." />
+              <T en="Real CoinDesk content: 5 of 8 market numbers match CoinGecko. Its report is registered on Solana devnet." pt="Um conteúdo real da CoinDesk: 5 de 8 números de mercado batem com a CoinGecko. O laudo está registrado na devnet da Solana." />
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
@@ -65,6 +66,11 @@ export default function Home() {
             </Link>
           </div>
         </section>
+
+        <PartnerBlock dark />
+        <Link href="/news" className="-mt-6 w-fit rounded-full bg-accent px-5 py-2 text-sm font-medium text-white">
+          <T en="See DAMMA News" pt="Ver a DAMMA News" />
+        </Link>
 
         <section className="grid gap-4 sm:grid-cols-3">
           {sections.map((s) => (
@@ -106,3 +112,4 @@ export default function Home() {
     </div>
   );
 }
+

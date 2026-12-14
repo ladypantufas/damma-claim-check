@@ -156,7 +156,7 @@ export async function runProvenance(input: ProvenanceInput, deps: Deps = {}): Pr
     .filter((s) => !known.has(s.ref))
     .map((s) => {
       const anchor = externalLinks.find((l) => l.href === s.ref)?.text;
-      return { ...s, criterion: `Linked in the article body${anchor ? ` ("${anchor}")` : ""}. ${s.criterion}` };
+      return { ...s, criterion: `Linked in the content body${anchor ? ` ("${anchor}")` : ""}. ${s.criterion}` };
     });
   sources.push(...linked);
 

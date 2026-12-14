@@ -7,9 +7,9 @@ const count = (xs: { verdict: string }[], v: string[]) => xs.filter((x) => v.inc
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const price = (n: number) => `$${n.toLocaleString("en", { maximumFractionDigits: n < 1 ? 8 : 2 })}`;
 
-export function postSummary(r: Pick<PostReport, "stock_claims" | "market_claims" | "tokens" | "targets" | "promotional" | "risk_signals" | "links">): string[] {
+export function postSummary(r: Pick<PostReport, "stock_claims" | "market_claims" | "tokens" | "targets" | "promotional" | "risk_signals" | "links"> & Partial<Pick<PostReport, "br_bonds">>): string[] {
   const lines: string[] = [];
-  const checked = [...r.stock_claims, ...r.market_claims] as { verdict: string }[];
+  const checked = [...r.stock_claims, ...(r.br_bonds ?? []), ...r.market_claims] as { verdict: string }[];
   if (checked.length) {
     const ok = count(checked, ["consistent", "confirmed"]);
     const off = count(checked, ["inaccurate", "overstated", "differs_from_coingecko", "imprecise", "misleading"]);
@@ -26,6 +26,6 @@ export function postSummary(r: Pick<PostReport, "stock_claims" | "market_claims"
   for (const s of r.risk_signals) lines.push(`Risk signal for $${s.ticker}: ${s.detail}`);
   const off = r.links.filter((l) => l.official_match === false).length;
   if (off) lines.push(`${plural(off, "link")} not on the official list of the token.`);
-  if (!lines.length) lines.push("No checkable number, token or promotional language in this post. Opinions are not rated.");
+  if (!lines.length) lines.push("No checkable number, token or promotional language in this content. Opinions are not rated.");
   return lines;
 }

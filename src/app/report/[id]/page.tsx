@@ -11,6 +11,8 @@ import { loadReport } from "@/lib/report/store";
 import { isPostReport } from "@/lib/post/store";
 import { divergenceText } from "@/lib/market-br/check";
 import RegisterPanel from "@/components/RegisterPanel";
+import CopyResult from "@/components/CopyResult";
+import DammaSeal from "@/components/DammaSeal";
 import { DammaLogo } from "@/components/DammaLogo";
 import ReportNav from "@/components/ReportNav";
 import { reportTitle } from "@/lib/history";
@@ -159,6 +161,19 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             )}
           </p>
         </header>
+
+        <section className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5">
+          <DammaSeal lang={lang} />
+          <CopyResult
+            text={`${t("DAMMA report", "Laudo DAMMA")}: ${h.text}.${coverage ? ` ${coverage.sentence}` : ""}`}
+            path={`/report/${id}`}
+            labels={{
+              copy: t("Copy the result", "Copiar o resultado"),
+              done: t("Copied", "Copiado"),
+              hint: t("Paste it where you found the content: a reply, a comment or a message.", "Cole onde você encontrou o conteúdo: numa resposta, num comentário ou numa mensagem."),
+            }}
+          />
+        </section>
 
         {notes.length > 0 && (
           <section className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5">

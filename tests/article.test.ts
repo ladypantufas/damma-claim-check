@@ -84,7 +84,7 @@ test("runProvenance: text from the link matches the page, body links become sour
   const cg = r.authorship.sources.find((s) => s.ref === "https://www.coingecko.com/en/coins/xyz");
   assert.ok(cg, "body link should be a cited source");
   assert.equal(cg.type, "primary");
-  assert.match(cg.criterion, /Linked in the article body/);
+  assert.match(cg.criterion, /Linked in the content body/);
   assert.ok(!r.authorship.sources.some((s) => s.ref.includes("portal.exemplo.com")), "links to the outlet itself are left out");
   assert.equal(r.page_metadata?.authors[0], "Joana Repórter");
   assert.equal(r.page_metadata?.external_links, 1);

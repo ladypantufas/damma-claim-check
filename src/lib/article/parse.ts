@@ -143,7 +143,7 @@ export function parseArticle(html: string, url: string): ParsedArticle {
       links: [],
       images: ogImage ? [{ src: ogImage, alt: null, caption: null }] : [],
       metadata_source: { authors: authorsFrom, published_at: publishedFrom },
-      warnings: ["The article body could not be found on the page. It may be loaded by JavaScript or behind a paywall: paste the text instead."],
+      warnings: ["The content could not be found on the page. It may be loaded by JavaScript or behind a paywall: paste the text instead."],
     };
   }
 
@@ -194,7 +194,7 @@ export function parseArticle(html: string, url: string): ParsedArticle {
   }
 
   if (text.length < MIN_BODY_CHARS) {
-    warnings.push(`Only ${text.length} characters of article text were found. The page may be behind a paywall or loaded by JavaScript: compare with the page, or paste the text.`);
+    warnings.push(`Only ${text.length} characters of text were found. The page may be behind a paywall or loaded by JavaScript: compare with the page, or paste the text.`);
   }
   if (!published_at) warnings.push("The page does not declare a publication date: fill it in by hand.");
   if (!authors.length) warnings.push("The page does not declare an author.");

@@ -28,5 +28,5 @@ export function socialNetworkOf(raw: string): string | null {
 }
 
 export function socialNetworkMessage(name: string): string {
-  return `${name} posts cannot be read by link: the site only shows them to signed-in visitors. Copy the post text into the text box and click Find claims. The link stays in the report as the source.`;
+  return `${name} posts cannot be read by link: the site only shows them to signed-in visitors. Copy the content text into the text box and click Find claims. The link stays in the report as the source.`;
 }
