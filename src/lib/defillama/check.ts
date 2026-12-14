@@ -23,7 +23,21 @@ export const DEFI_TOLERANCE_REL: Record<DefiMetric, number> = { tvl: 0.1, dex_vo
 export interface DefiProtocol {
   name: string;
   slug: string;
+  /** Parent slug (DefiLlama groups products: "raydium" for Raydium AMM and CLMM). Tried when the product does not match. */
+  parent?: string | null;
 }
+
+/**
+ * Names the list leaves out or gives only as a product (checked live on 14/12/2026 in the DefiLlama API:
+ * /protocols lists "PumpSwap" and "Raydium AMM", while /summary and /protocol also answer for
+ * "pump.fun", "pump", "raydium" and "jupiter").
+ */
+export const KNOWN_SOLANA: DefiProtocol[] = [
+  { name: "pump.fun", slug: "pump.fun", parent: "pump" },
+  { name: "Pump Fun", slug: "pump.fun", parent: "pump" },
+  { name: "Raydium", slug: "raydium" },
+  { name: "Jupiter", slug: "jupiter" },
+];
 
 export interface DefiClaim {
   quote: string;
@@ -38,6 +52,8 @@ export interface DefiClaim {
 }
 
 export interface DefiCheckedClaim extends DefiClaim {
+  /** DefiLlama slug whose data was used (the product or its parent). */
+  source_slug?: string | null;
   verdict: DefiVerdict;
   source_value: number | null;
   /** Day (YYYY-MM-DD, UTC) of the last data point used. */
@@ -79,7 +95,9 @@ function parseNumber(raw: string): { value: number; step: number } {
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const nameRe = new Map<string, RegExp>();
 const mentions = (s: string, p: DefiProtocol) => {
-  if (!nameRe.has(p.name)) nameRe.set(p.name, new RegExp(`(?<![\\p{L}\\p{N}])${escape(p.name).replace(/\\\./g, "[\\s.]?").replace(/\s+/g, "[\\s.-]?")}(?![\\p{L}\\p{N}])`, "iu"));
+  // Short names ("Save", "Unit", "Gate") only with the exact case, so common words do not match.
+  const flags = p.name.length < 6 ? "u" : "iu";
+  if (!nameRe.has(p.name)) nameRe.set(p.name, new RegExp(`(?<![\\p{L}\\p{N}])${escape(p.name).replace(/\\\./g, "[\\s.]?").replace(/\s+/g, "[\\s.-]?")}(?![\\p{L}\\p{N}])`, flags));
   return nameRe.get(p.name)!.test(s);
 };
 
@@ -126,10 +144,11 @@ async function cachedJson<T>(url: string, maxAgeMs: number | null): Promise<T> {
 
 /** Solana protocols with their slugs (list kept for a day). */
 export async function solanaProtocols(): Promise<DefiProtocol[]> {
-  const list = await cachedJson<{ name: string; slug?: string; chains?: string[] }[]>(`${API}/protocols`, 86_400_000);
-  return list
-    .filter((p) => p.chains?.includes("Solana") && p.name && p.name.length >= 4)
-    .map((p) => ({ name: p.name, slug: p.slug ?? p.name.toLowerCase().replace(/\s+/g, "-") }));
+  const list = await cachedJson<{ name: string; slug?: string; chains?: string[]; category?: string; parentProtocol?: string }[]>(`${API}/protocols`, 86_400_000);
+  const fromList = list
+    .filter((p) => p.chains?.includes("Solana") && p.category !== "CEX" && p.name && p.name.length >= 4)
+    .map((p) => ({ name: p.name, slug: p.slug ?? p.name.toLowerCase().replace(/\s+/g, "-"), parent: p.parentProtocol?.replace(/^parent#/, "") ?? null }));
+  return [...KNOWN_SOLANA, ...fromList.filter((p) => !KNOWN_SOLANA.some((k) => k.name.toLowerCase() === p.name.toLowerCase()))];
 }
 
 export interface DailyPoint {
@@ -183,13 +202,30 @@ export async function checkDefiClaims(claims: DefiClaim[], publishedAt: string |
   const out: DefiCheckedClaim[] = [];
   for (const c of claims) {
     const base = { ...c, source_value: null, source_date: null, evidence_strength: "indicates" as const, data_source: DEFILLAMA_ATTRIBUTION };
-    let rows: DailyPoint[];
-    try {
-      rows = (await series(c.metric, c.protocol.slug)).filter((r) => r.date <= pub);
-    } catch (e) {
-      out.push({ ...base, verdict: "inconclusive", detail: t(`DefiLlama could not be read now (${(e as Error).message}).`, `Não foi possível ler a DefiLlama agora (${(e as Error).message}).`) });
-      continue;
+    // The product first, then its parent: a text often names the brand ("Raydium") for all its products.
+    const slugs = [...new Set([c.protocol.slug, c.protocol.parent].filter((x): x is string => !!x))];
+    let result: DefiCheckedClaim | null = null;
+    let firstFailure: string | null = null;
+    for (const slug of slugs) {
+      let rows: DailyPoint[];
+      try {
+        rows = (await series(c.metric, slug)).filter((r) => r.date <= pub);
+      } catch (e) {
+        firstFailure ??= (e as Error).message;
+        continue;
+      }
+      const r = compare(c, rows, slug);
+      if (!result || r.verdict === "confirmed" || (result.verdict === "inconclusive" && r.verdict !== "inconclusive")) result = r;
+      if (result.verdict === "confirmed") break;
     }
+    out.push(
+      result ?? { ...base, verdict: "inconclusive", detail: t(`DefiLlama could not be read now (${firstFailure}).`, `Não foi possível ler a DefiLlama agora (${firstFailure}).`) },
+    );
+  }
+  return out;
+
+  function compare(c: DefiClaim, rows: DailyPoint[], slug: string): DefiCheckedClaim {
+    const base = { ...c, source_value: null, source_date: null, source_slug: slug, evidence_strength: "indicates" as const, data_source: DEFILLAMA_ATTRIBUTION };
     const n = c.period_days ?? 1;
     const windows = [rows.length - 1, rows.length - 2]
       .filter((end) => end - n + 1 >= 0)
@@ -202,24 +238,21 @@ export async function checkDefiClaims(claims: DefiClaim[], publishedAt: string |
       .sort((a, b) => Math.abs(Date.parse(a.date) - (Date.parse(pub) - 86_400_000)) - Math.abs(Date.parse(b.date) - (Date.parse(pub) - 86_400_000)));
     const name = t(NAME[c.metric][0], NAME[c.metric][1]);
     const period = c.period_days === null ? "" : c.period_days === 1 ? t(" in 1 day", " em 1 dia") : t(` in ${c.period_days} days`, ` em ${c.period_days} dias`);
-    if (windows.length === 0) {
-      out.push({ ...base, verdict: "inconclusive", detail: t(`DefiLlama has no ${name} for ${c.protocol.name} up to ${pub}.`, `A DefiLlama não tem ${name} de ${c.protocol.name} até ${pub}.`) });
-      continue;
-    }
+    if (windows.length === 0) return { ...base, verdict: "inconclusive", detail: t(`DefiLlama has no ${name} for ${c.protocol.name} up to ${pub}.`, `A DefiLlama não tem ${name} de ${c.protocol.name} até ${pub}.`) };
     const tol = Math.max(DEFI_TOLERANCE_REL[c.metric], c.rounding_rel);
     const hit = windows.find((w) => w.value > 0 && Math.abs(c.claimed_value / w.value - 1) <= tol);
     const shown = hit ?? windows[0];
     const list = (hit ? [hit] : windows).map((w) => `${usd(w.value, lang)} ${t("up to", "até")} ${w.date}`).join(t(" or ", " ou "));
-    out.push({
+    const who = slug === c.protocol.slug ? c.protocol.name : `${c.protocol.name} (${t("all products", "todos os produtos")}, ${slug})`;
+    return {
       ...base,
       verdict: hit ? "confirmed" : "inaccurate",
       source_value: shown.value,
       source_date: shown.date,
       detail: t(
-        `${c.protocol.name}, ${name}${period} on DefiLlama: ${list}. The text says ${usd(c.claimed_value, lang)}.`,
-        `${c.protocol.name}, ${name}${period} na DefiLlama: ${list}. O texto diz ${usd(c.claimed_value, lang)}.`,
+        `${who}, ${name}${period} on DefiLlama: ${list}. The text says ${usd(c.claimed_value, lang)}.`,
+        `${who}, ${name}${period} na DefiLlama: ${list}. O texto diz ${usd(c.claimed_value, lang)}.`,
       ),
-    });
+    };
   }
-  return out;
 }
