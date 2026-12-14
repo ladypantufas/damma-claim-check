@@ -16,8 +16,9 @@ import { marketNumbers, priceTargets, type PriceTarget } from "./signals";
 import { checkClaim, type CheckedClaim } from "../check/engine";
 import { checkConflictOfInterest, type ConflictResult } from "../provenance/disclosures";
 import { cleanTwitterHandle } from "../coingecko/market";
+import { checkBonds } from "./br-bonds";
 
-export const POST_CHECK_VERSION = "damma-postcheck-v2";
+export const POST_CHECK_VERSION = "damma-postcheck-v3";
 /** Risk signals for a token (ESTIMATES, chosen for the demo 13/12/2026): never a verdict. */
 export const NEW_POOL_DAYS = 30;
 export const LOW_LIQUIDITY_USD = 100_000;
@@ -44,6 +45,8 @@ export interface PostReport {
   text: string;
   filing: { accession: string; filer: string; form: string; period: string; filing_date: string; previous_period: string | null; days_after_quarter_end: number; url: string } | null;
   stock_claims: CheckedItem[];
+  /** Brazilian Treasury bonds (Tesouro Direto rates, break-even inflation, target, history, Focus), 14/12/2026. */
+  br_bonds: CheckedItem[];
   tokens: (TokenSearch & { official: { websites: string[]; twitter: string | null } | null; price_now_usd: number | null; price_at: string | null })[];
   links: { url: string; official_match: boolean | null }[];
   promotional: PromoPhrase[];
@@ -70,6 +73,7 @@ interface Deps {
   resolve?: typeof resolveToken;
   market?: typeof getMarketAt;
   check?: typeof checkClaim;
+  bonds?: typeof checkBonds;
   now?: () => Date;
   id?: () => string;
 }
@@ -119,7 +123,7 @@ export function checkTrade(
 }
 
 export async function checkPost(text: string, deps: Deps = {}, authorHandle: string | null = null): Promise<PostReport> {
-  const { filings = filingAndPrevious, company = companyForTicker, closes = dailyCloses, search = searchToken, resolve = resolveToken, market = getMarketAt, check = checkClaim, now = () => new Date(), id = randomUUID } = deps;
+  const { filings = filingAndPrevious, company = companyForTicker, closes = dailyCloses, search = searchToken, resolve = resolveToken, market = getMarketAt, check = checkClaim, bonds = checkBonds, now = () => new Date(), id = randomUUID } = deps;
   const author = cleanTwitterHandle(authorHandle);
   const createdAt = now().toISOString();
   const notes: string[] = [];
@@ -290,9 +294,15 @@ export async function checkPost(text: string, deps: Deps = {}, authorHandle: str
   const own = author ? known.find((t) => t.official?.twitter?.toLowerCase() === author.toLowerCase()) : undefined;
   const conflict_of_interest = { ...coi, interested_source: own ? `@${author} is the official X account of ${own.ticker} on CoinGecko: the project talking about itself.` : null };
 
+  // 7. Brazilian Treasury bonds: rates, break-even and comparisons (rules and official data only).
+  const bondCheck = await bonds(text, { now });
+  const br_bonds = bondCheck.items;
+  notes.push(...bondCheck.notes);
+  sources.push(...bondCheck.sources);
+
   const promotional = promoPhrases(text);
   const body = {
-    report_id: id(), version: POST_CHECK_VERSION, author_handle: author, created_at: createdAt, text, filing, stock_claims, tokens, links, promotional,
+    report_id: id(), version: POST_CHECK_VERSION, author_handle: author, created_at: createdAt, text, filing, stock_claims, br_bonds, tokens, links, promotional,
     market_claims, targets, risk_signals, conflict_of_interest, notes, data_sources: sources,
   };
   return { ...body, sha256: createHash("sha256").update(canonicalJson(body)).digest("hex") };

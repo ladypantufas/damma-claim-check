@@ -27,6 +27,13 @@ const VERDICT: Record<string, { label: string; help: string; cls: string }> = {
   not_checked: { label: "Not checked", help: "Left out on purpose (limit of assets per report on the free data plan).", cls: "bg-line text-ink-soft" },
 };
 
+const CF4: Record<string, string> = {
+  supported: "supported by an official record",
+  refuted: "refuted by an official record",
+  conflicting_evidence_or_cherry_picking: "conflicting evidence",
+  insufficient_evidence: "insufficient evidence",
+};
+
 const PLAIN: Record<string, { label: string; cls: string }> = {
   confirmed: { label: "\u2713 Matches", cls: "bg-accent-soft text-accent" },
   overstated: { label: "\u2191 Higher than the data", cls: "bg-warn-soft text-warn" },
@@ -320,6 +327,24 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
 
         {r.steps.step4_blocks && (
           <Section n={4} title="Thematic blocks, read together">
+            {r.steps.step4_blocks.coverage && (
+              <div className="rounded-xl border border-line p-3 text-sm">
+                <p className="font-medium">What the blocks that ran can resolve</p>
+                <p>{r.steps.step4_blocks.coverage.sentence}</p>
+                {r.steps.step4_blocks.coverage.outside_blocks.count > 0 && (
+                  <details className="mt-1 text-ink-soft">
+                    <summary className="cursor-pointer">Outside the thematic blocks ({r.steps.step4_blocks.coverage.outside_blocks.count})</summary>
+                    <ul className="mt-1 flex flex-col gap-1">
+                      {r.steps.step4_blocks.coverage.outside_blocks.items.map((i) => (
+                        <li key={i.quote}>
+                          <span className="font-mono text-xs">[{i.topics.join(", ").replaceAll("_", " ")}]</span> &ldquo;{i.quote}&rdquo;
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            )}
             <ul className="flex flex-col gap-1 text-sm">
               {r.steps.step4_blocks.synthesis.lines.map((l) => <li key={l}>{l}</li>)}
             </ul>
@@ -331,7 +356,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
         )}
 
         {r.steps.step4_br_market_block && (
-          <Section n={4} title="Brazilian market block: B3, Ibovespa and Selic">
+          <Section n={4} title="Brazilian market block: B3, Ibovespa, Selic and minimum wage">
             <ul className="flex flex-col gap-2 text-sm">
               {r.steps.step4_br_market_block.claims.map((c) => (
                 <li key={c.metric + c.asset + c.claimed_value}>
@@ -353,20 +378,63 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
 
         {r.steps.step4_journalistic_block && (
           <Section n={4} title="Journalistic block: factual statements">
-            <p className="text-sm text-ink-soft">General factual statements (market numbers are in the News block). Each one shows the source the text itself gives. Not checked against other sources in this version.</p>
+            <p className="text-sm text-ink-soft">
+              {r.steps.step4_journalistic_block.method ?? "General factual statements (market numbers are in the News block). Each one shows the source the text itself gives. Not checked against other sources in this version."}
+            </p>
+            {r.steps.step4_journalistic_block.summary && (
+              <p className="text-sm">
+                {r.steps.step4_journalistic_block.summary.supported} supported, {r.steps.step4_journalistic_block.summary.refuted} refuted,{" "}
+                {r.steps.step4_journalistic_block.summary.conflicting_evidence_or_cherry_picking} conflicting, {r.steps.step4_journalistic_block.summary.insufficient_evidence} with insufficient evidence. No single score for the text.
+              </p>
+            )}
             {r.steps.step4_journalistic_block.facts.length === 0 && <p className="text-sm text-ink-soft">No factual statements found.</p>}
             <ul className="flex flex-col gap-2 text-sm">
-              {r.steps.step4_journalistic_block.facts.map((f) => (
+              {r.steps.step4_journalistic_block.facts.filter((f) => !f.verdict || f.verdict !== "insufficient_evidence").map((f) => (
                 <li key={f.id}>
-                  <span className="font-medium">{f.id}:</span> &ldquo;{f.quote}&rdquo;
+                  <span className="font-medium">{f.id}{f.verdict ? ` · ${CF4[f.verdict] ?? f.verdict}` : ""}:</span> &ldquo;{f.quote}&rdquo;
                   <span className="block pl-4 text-ink-soft">Source in the text: {f.source_in_text ?? "none given"}</span>
+                  {f.verdict && <span className="block pl-4 text-ink-soft">{f.detail}</span>}
+                  {f.evidence?.map((e) => (
+                    <span key={e.source + e.record} className="block pl-4 text-ink-soft">
+                      Evidence (weight {e.weight}, official record, {e.position} publication): {e.source}, {e.record}.
+                    </span>
+                  ))}
                   {f.market_number_not_checked && <span className="block pl-4 text-warn">Has a market number that was not checked against data.</span>}
                 </li>
               ))}
             </ul>
+            {r.steps.step4_journalistic_block.facts.some((f) => f.verdict === "insufficient_evidence") && (
+              <details className="text-sm text-ink-soft">
+                <summary className="cursor-pointer">
+                  Insufficient evidence, no official record in this version ({r.steps.step4_journalistic_block.facts.filter((f) => f.verdict === "insufficient_evidence").length})
+                </summary>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {r.steps.step4_journalistic_block.facts.filter((f) => f.verdict === "insufficient_evidence").map((f) => (
+                    <li key={f.id}>
+                      {f.id}: &ldquo;{f.quote}&rdquo; <span className="block pl-4">Source in the text: {f.source_in_text ?? "none given"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <ul className="text-xs text-ink-soft">
               {r.steps.step4_journalistic_block.not_run.map((x) => <li key={x.rule}>{x.rule} {x.name}: {x.reason}</li>)}
             </ul>
+          </Section>
+        )}
+
+        {r.steps.step4_compliance_block && (
+          <Section n={4} title="Compliance block: interests and persuasion">
+            <ul className="flex flex-col gap-2 text-sm">
+              {r.steps.step4_compliance_block.rules.map((x) => (
+                <li key={x.rule}>
+                  <span className="font-medium">{x.name}:</span> {x.result.replaceAll("_", " ")}
+                  <span className="block pl-4 text-ink-soft">{x.detail}</span>
+                  {x.quotes.slice(0, 3).map((q) => <span key={q} className="block pl-4 italic">&ldquo;{q}&rdquo;</span>)}
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-ink-soft">{r.steps.step4_compliance_block.note} Basis: {r.steps.step4_compliance_block.basis}</p>
           </Section>
         )}
 

@@ -1,8 +1,10 @@
 // POST /api/extract  { "text": "..." }
-// Returns the numeric market claims found in the text, already validated.
+// Returns the numeric market claims found in the text, already validated, and a preview of
+// what the other blocks will read (rules only, no extra model call; 14/12/2026).
 
 import { extractClaims, ExtractionError } from "@/lib/claims/gemini";
 import { rateLimit } from "@/lib/ratelimit";
+import { blocksPreview } from "@/lib/report/preview";
 
 const MAX_CHARS = 15000; // long articles (real case 12/12/2026: 8,591 characters)
 const STATUS = { auth: 502, rate_limited: 429, network: 502, bad_response: 502 } as const;
@@ -17,7 +19,7 @@ export async function POST(request: Request) {
     return Response.json({ error: `Text is too long (max ${MAX_CHARS} characters).` }, { status: 400 });
   }
   try {
-    return Response.json(await extractClaims(text));
+    return Response.json({ ...(await extractClaims(text)), blocks_preview: blocksPreview(text) });
   } catch (e) {
     if (e instanceof ExtractionError) {
       return Response.json({ error: e.message, kind: e.kind }, { status: STATUS[e.kind] });

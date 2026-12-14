@@ -1,6 +1,8 @@
 // Brazilian market data (approved by the team 12/12/2026):
 // - Banco Central do Brasil, SGS (open data, ODbL licence, no key): Selic target (series 432).
 //   https://dadosabertos.bcb.gov.br/dataset/432-taxa-de-juros---meta-selic-definida-pelo-copom
+//   Minimum wage (series 1619, monthly, R$), added 14/12/2026: the legal value in force each month.
+//   Checked on 14/12/2026: 1,412.00 (2024), 1,518.00 (2025), 1,621.00 (2026).
 // - brapi.dev, free plan (1,000 requests/month, 1 asset per request, 3 months of history):
 //   B3 stocks and the Ibovespa. Key sent as "Authorization: Bearer" (proxy-injected in the
 //   cloud environment, or BRAPI_API_KEY locally). https://brapi.dev/pricing.md
@@ -10,6 +12,7 @@
 import { cacheGet, cacheKey, cacheSet } from "../claims/cache";
 
 export const SELIC_TARGET_SERIES = 432;
+export const MINIMUM_WAGE_SERIES = 1619;
 export const BCB_ATTRIBUTION = "Banco Central do Brasil, SGS (ODbL)";
 export const BRAPI_ATTRIBUTION = "brapi.dev";
 

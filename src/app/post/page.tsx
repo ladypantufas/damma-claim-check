@@ -61,7 +61,7 @@ export default function PostPage() {
           <DammaLogo />
           <h1 className="text-3xl font-semibold">Check a post</h1>
           <p className="text-ink-soft">
-            Paste a post you saw: an insider trade, a stock move, a token tip. We check it against SEC filings, daily prices and
+            Paste a post you saw: an insider trade, a stock move, a token tip. We check it against SEC filings, Tesouro Direto rates, Banco Central data, daily prices and
             CoinGecko, and mark promotional language. For a full article, use <Link href="/check" className="underline">Check a text</Link>.
           </p>
         </header>
@@ -94,6 +94,19 @@ export default function PostPage() {
                 <h2 className="text-lg font-semibold">Claims checked</h2>
                 {r.stock_claims.map((c) => (
                   <div key={c.quote} className="rounded-xl border border-line bg-card p-4 text-sm">
+                    <span className={`rounded-full px-3 py-0.5 text-xs font-medium ${VERDICT[c.verdict].cls}`}>{VERDICT[c.verdict].label}</span>
+                    <p className="mt-2 italic">&ldquo;{c.quote}&rdquo;</p>
+                    <p className="mt-1 text-ink-soft">{c.detail}</p>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {r.br_bonds?.length > 0 && (
+              <section className="flex flex-col gap-2">
+                <h2 className="text-lg font-semibold">Brazilian Treasury bonds</h2>
+                {r.br_bonds.map((c, i) => (
+                  <div key={`${i}-${c.quote}`} className="rounded-xl border border-line bg-card p-4 text-sm">
                     <span className={`rounded-full px-3 py-0.5 text-xs font-medium ${VERDICT[c.verdict].cls}`}>{VERDICT[c.verdict].label}</span>
                     <p className="mt-2 italic">&ldquo;{c.quote}&rdquo;</p>
                     <p className="mt-1 text-ink-soft">{c.detail}</p>
@@ -202,7 +215,7 @@ export default function PostPage() {
               </section>
             )}
 
-            {!r.filing && !r.stock_claims.length && !r.tokens.length && !r.promotional.length && !r.market_claims?.length && !r.targets?.length && (
+            {!r.filing && !r.stock_claims.length && !r.br_bonds?.length && !r.tokens.length && !r.promotional.length && !r.market_claims?.length && !r.targets?.length && (
               <p className="rounded-2xl border border-line bg-card p-5 text-ink-soft">Nothing in this post that DAMMA can check in this version.</p>
             )}
 
@@ -213,7 +226,7 @@ export default function PostPage() {
         )}
       </main>
       <footer className="border-t border-line px-6 py-6 text-center text-xs text-ink-soft">
-        Not investment advice. Sources: SEC EDGAR, brapi.dev, <a href="https://www.coingecko.com" className="underline">data provided by CoinGecko</a>.
+        Not investment advice. Sources: SEC EDGAR, brapi.dev, Tesouro Transparente, Banco Central do Brasil (SGS, Focus), <a href="https://www.coingecko.com" className="underline">data provided by CoinGecko</a>.
       </footer>
     </div>
   );
