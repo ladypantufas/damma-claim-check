@@ -4,6 +4,7 @@
 // report is shown, so it is not part of the hashed report.
 
 import { getDb } from "../db";
+import { tr, type ReportLang } from "../lang";
 
 export interface TrackRecord {
   kind: "outlet" | "author";
@@ -26,9 +27,14 @@ export async function trackRecord(kind: "outlet" | "author", value: string, excl
   return { kind, value, earlier_reports: Number(n), claims_checked: rows.reduce((a, x) => a + Number(x.n), 0), verdicts };
 }
 
-export function trackRecordText(t: TrackRecord): string {
-  const who = t.kind === "outlet" ? `the outlet ${t.value}` : `the author ${t.value}`;
-  if (t.earlier_reports === 0) return `No earlier reports from ${who} in this database.`;
+export function trackRecordText(t: TrackRecord, lang: ReportLang = "en"): string {
+  const who = t.kind === "outlet" ? tr(lang, `the outlet ${t.value}`, `do veículo ${t.value}`) : tr(lang, `the author ${t.value}`, `do autor ${t.value}`);
+  if (t.earlier_reports === 0) return tr(lang, `No earlier reports from ${who} in this database.`, `Nenhum laudo anterior ${who} nesta base.`);
   const parts = Object.entries(t.verdicts).sort((a, b) => b[1] - a[1]).map(([v, n]) => `${n} ${v.replaceAll("_", " ")}`);
-  return `Earlier reports from ${who}: ${t.earlier_reports}, with ${t.claims_checked} claim(s) checked${parts.length ? ` (${parts.join(", ")})` : ""}. This is a count, not a rating.`;
+  const list = parts.length ? ` (${parts.join(", ")})` : "";
+  return tr(
+    lang,
+    `Earlier reports from ${who}: ${t.earlier_reports}, with ${t.claims_checked} claim(s) checked${list}. This is a count, not a rating.`,
+    `Laudos anteriores ${who}: ${t.earlier_reports}, com ${t.claims_checked} afirmação(ões) checada(s)${list}. É uma contagem, não uma nota.`,
+  );
 }

@@ -4,6 +4,8 @@
 // lists the rest, by topic, instead of presenting it as analysed. Topics come from a fixed word
 // list (no language model), English and Portuguese; a statement can have more than one topic.
 
+import { tr, type ReportLang } from "../lang";
+
 export const TOPICS = ["politics", "trade", "law_and_regulation", "technology", "macroeconomy", "companies"] as const;
 export type Topic = (typeof TOPICS)[number] | "other";
 
@@ -49,19 +51,28 @@ const LABEL: Record<Topic, string> = {
   companies: "companies",
   other: "other subjects",
 };
+const LABEL_PT: Record<Topic, string> = {
+  politics: "política",
+  trade: "comércio",
+  law_and_regulation: "leis e regulação",
+  technology: "tecnologia",
+  macroeconomy: "macroeconomia",
+  companies: "empresas",
+  other: "outros assuntos",
+};
 
 const countTopics = (items: CoverageItem[]) => {
   const out: Partial<Record<Topic, number>> = {};
   for (const i of items) for (const t of i.topics) out[t] = (out[t] ?? 0) + 1;
   return out;
 };
-const topList = (by: Partial<Record<Topic, number>>) =>
+const topList = (by: Partial<Record<Topic, number>>, lang: ReportLang) =>
   (Object.entries(by) as [Topic, number][])
     .sort((a, b) => b[1] - a[1])
-    .map(([t, n]) => `${LABEL[t]} ${n}`)
+    .map(([t, n]) => `${(lang === "pt" ? LABEL_PT : LABEL)[t]} ${n}`)
     .join(", ");
 
-export function coverage(input: { resolved: Record<string, string[]>; unresolvedFacts: string[]; opinions: string[] }): Coverage {
+export function coverage(input: { resolved: Record<string, string[]>; unresolvedFacts: string[]; opinions: string[] }, lang: ReportLang = "en"): Coverage {
   const resolvedQuotes = new Set(Object.values(input.resolved).flat());
   const by_block = Object.fromEntries(Object.entries(input.resolved).map(([b, q]) => [b, q.length]).filter(([, n]) => (n as number) > 0));
   const outside = [...new Set(input.unresolvedFacts)].filter((q) => !resolvedQuotes.has(q)).map((quote) => ({ quote, topics: topicsOf(quote) }));
@@ -69,11 +80,17 @@ export function coverage(input: { resolved: Record<string, string[]>; unresolved
   const resolved = resolvedQuotes.size;
   const facts = resolved + outside.length;
   const share = facts ? resolved / facts : null;
+  const t = (en: string, pt: string) => tr(lang, en, pt);
   const sentence = !facts
-    ? `No factual statement to check; ${ops.length} opinion(s) or prediction(s), never rated.`
-    : `${resolved} of ${facts} factual statement(s) are resolved by the blocks that ran.` +
-      (outside.length ? ` ${outside.length} are outside every thematic block DAMMA has today (${topList(countTopics(outside))}): counted, not analysed.` : "") +
-      (ops.length ? ` ${ops.length} opinion(s) or prediction(s) are not rated.` : "");
+    ? t(`No factual statement to check; ${ops.length} opinion(s) or prediction(s), never rated.`, `Nenhuma afirmação factual para checar; ${ops.length} opinião(ões) ou previsão(ões), nunca avaliadas.`)
+    : t(`${resolved} of ${facts} factual statement(s) are resolved by the blocks that ran.`, `${resolved} de ${facts} afirmação(ões) factual(is) resolvida(s) pelos blocos que rodaram.`) +
+      (outside.length
+        ? t(
+            ` ${outside.length} are outside every thematic block DAMMA has today (${topList(countTopics(outside), lang)}): counted, not analysed.`,
+            ` ${outside.length} fora de todo bloco temático que a DAMMA tem hoje (${topList(countTopics(outside), lang)}): contadas, não analisadas.`,
+          )
+        : "") +
+      (ops.length ? t(` ${ops.length} opinion(s) or prediction(s) are not rated.`, ` ${ops.length} opinião(ões) ou previsão(ões) não recebem nota.`) : "");
   return {
     resolved: { count: resolved, by_block },
     outside_blocks: { count: outside.length, by_topic: countTopics(outside), items: outside },

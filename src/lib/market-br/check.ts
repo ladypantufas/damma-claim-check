@@ -11,6 +11,7 @@
 // a value outside tolerance is "differs_from_cited_source" instead (approved 12/12/2026): we cannot
 // say the text is wrong, only that our source differs. The report explains what diverges.
 
+import { tr, type ReportLang } from "../lang";
 import { BCB_ATTRIBUTION, BRAPI_ATTRIBUTION, dailyCloses, MINIMUM_WAGE_SERIES, SELIC_TARGET_SERIES, sgsSeries, type DailyClose } from "./sources";
 
 export type BrMetric = "selic_target" | "weekly_change_pct" | "index_points" | "minimum_wage";
@@ -174,11 +175,23 @@ const REASONS: Record<BrMetric, string[]> = {
   minimum_wage: ["The text may refer to another year's minimum wage.", "The text may quote a regional (state) minimum wage instead of the national one."],
 };
 
+const REASONS_PT: Record<BrMetric, string[]> = {
+  weekly_change_pct: [
+    "A fonte citada pode medir a semana a partir de outro preço (por exemplo a abertura de segunda em vez do fechamento da sexta anterior).",
+    "A fonte citada pode usar outro preço de fechamento (leilão de fechamento, último negócio ou ajuste posterior).",
+    "Preços ajustados por dividendos ou JCP mudam a % numa fonte e não na outra.",
+    "O texto pode ter sido escrito antes do fechamento do dia.",
+  ],
+  index_points: ["O número pode ter sido digitado errado no texto.", "O texto pode citar um valor intradiário em vez do fechamento."],
+  selic_target: ["O texto pode se referir a outra data ou à Selic efetiva em vez da meta."],
+  minimum_wage: ["O texto pode se referir ao salário mínimo de outro ano.", "O texto pode citar um piso regional (estadual) em vez do salário mínimo nacional."],
+};
+
 /** Verdict outside tolerance: "differs_from_cited_source" when the text names its source, else "inaccurate". */
-function divergent(c: BrClaim, our: number, unit: BrDivergence["unit"], tolerance: number, ourSource: string, rounding: [number, number] | null): Pick<BrCheckedClaim, "verdict" | "divergence"> {
+function divergent(c: BrClaim, our: number, unit: BrDivergence["unit"], tolerance: number, ourSource: string, rounding: [number, number] | null, lang: ReportLang = "en"): Pick<BrCheckedClaim, "verdict" | "divergence"> {
   const cited = c.cited_source ?? null;
-  const reasons = [...REASONS[c.metric]];
-  if (rounding && c.claimed_value >= rounding[0] && c.claimed_value <= rounding[1]) reasons.unshift("The text's value is inside the range explained by price rounding alone.");
+  const reasons = [...(lang === "pt" ? REASONS_PT : REASONS)[c.metric]];
+  if (rounding && c.claimed_value >= rounding[0] && c.claimed_value <= rounding[1]) reasons.unshift(tr(lang, "The text's value is inside the range explained by price rounding alone.", "O valor do texto está dentro da faixa explicada só pelo arredondamento dos preços."));
   return {
     verdict: cited ? "differs_from_cited_source" : "inaccurate",
     divergence: { text_value: c.claimed_value, our_value: our, difference: round2(c.claimed_value - our), unit, tolerance, cited_source: cited, our_source: ourSource, rounding_range: rounding, possible_reasons_hypothesis: reasons },
@@ -186,27 +199,31 @@ function divergent(c: BrClaim, our: number, unit: BrDivergence["unit"], toleranc
 }
 
 /** One plain sentence on what diverges, for the report page. */
-export function divergenceText(d: BrDivergence): string {
+export function divergenceText(d: BrDivergence, lang: ReportLang = "en"): string {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
+  const hyp = t("Possible reasons (hypotheses, not checked):", "Motivos possíveis (hipóteses, não conferidas):");
   if (d.unit === "BRL") {
-    const brl = (v: number) => `R$ ${v.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const who = d.cited_source ? `The text cites ${d.cited_source}: ${brl(d.text_value)}.` : `The text says ${brl(d.text_value)}.`;
-    return `${who} ${d.our_source} gives ${brl(d.our_value)}, a difference of ${brl(Math.abs(d.difference))} (tolerance ${brl(d.tolerance)}). Possible reasons (hypotheses, not checked): ${d.possible_reasons_hypothesis.join(" ")}`;
+    const brl = (v: number) => `R$ ${v.toLocaleString(lang === "pt" ? "pt-BR" : "en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const who = d.cited_source ? t(`The text cites ${d.cited_source}: ${brl(d.text_value)}.`, `O texto cita ${d.cited_source}: ${brl(d.text_value)}.`) : t(`The text says ${brl(d.text_value)}.`, `O texto diz ${brl(d.text_value)}.`);
+    return `${who} ${t(`${d.our_source} gives ${brl(d.our_value)}, a difference of ${brl(Math.abs(d.difference))} (tolerance ${brl(d.tolerance)}).`, `${d.our_source} dá ${brl(d.our_value)}, diferença de ${brl(Math.abs(d.difference))} (tolerância ${brl(d.tolerance)}).`)} ${hyp} ${d.possible_reasons_hypothesis.join(" ")}`;
   }
-  const u = d.unit === "pp" ? "%" : d.unit === "points" ? " points" : "% a year";
-  const diff = d.unit === "pp" ? `${Math.abs(d.difference)} percentage point(s)` : `${Math.abs(d.difference)}${u}`;
-  const who = d.cited_source ? `The text cites ${d.cited_source}: ${d.text_value}${u}.` : `The text says ${d.text_value}${u}.`;
-  const rounding = d.rounding_range ? ` Price rounding alone allows ${d.rounding_range[0]}% to ${d.rounding_range[1]}%.` : "";
-  return `${who} ${d.our_source} gives ${d.our_value}${u}, a difference of ${diff} (tolerance ${d.tolerance}).${rounding} Possible reasons (hypotheses, not checked): ${d.possible_reasons_hypothesis.join(" ")}`;
+  const u = d.unit === "pp" ? "%" : d.unit === "points" ? t(" points", " pontos") : t("% a year", "% ao ano");
+  const diff = d.unit === "pp" ? t(`${Math.abs(d.difference)} percentage point(s)`, `${Math.abs(d.difference)} ponto(s) percentual(is)`) : `${Math.abs(d.difference)}${u}`;
+  const who = d.cited_source ? t(`The text cites ${d.cited_source}: ${d.text_value}${u}.`, `O texto cita ${d.cited_source}: ${d.text_value}${u}.`) : t(`The text says ${d.text_value}${u}.`, `O texto diz ${d.text_value}${u}.`);
+  const rounding = d.rounding_range ? t(` Price rounding alone allows ${d.rounding_range[0]}% to ${d.rounding_range[1]}%.`, ` Só o arredondamento dos preços permite de ${d.rounding_range[0]}% a ${d.rounding_range[1]}%.`) : "";
+  return `${who} ${t(`${d.our_source} gives ${d.our_value}${u}, a difference of ${diff} (tolerance ${d.tolerance}).`, `${d.our_source} dá ${d.our_value}${u}, diferença de ${diff} (tolerância ${d.tolerance}).`)}${rounding} ${hyp} ${d.possible_reasons_hypothesis.join(" ")}`;
 }
 
 interface Deps {
   closes?: typeof dailyCloses;
   sgs?: typeof sgsSeries;
+  lang?: ReportLang;
 }
 
 /** `publishedAt`: ISO time; the day is taken in Brasília time (UTC-3). */
 export async function checkBrClaims(claims: BrClaim[], publishedAt: string | null, deps: Deps = {}): Promise<BrCheckedClaim[]> {
-  const { closes = dailyCloses, sgs = sgsSeries } = deps;
+  const { closes = dailyCloses, sgs = sgsSeries, lang = "en" } = deps;
+  const t = (en: string, pt: string) => tr(lang, en, pt);
   const day = publishedAt ? new Date(Date.parse(publishedAt) - 3 * 3_600_000).toISOString().slice(0, 10) : null;
   const out: BrCheckedClaim[] = [];
   const series = new Map<string, Promise<DailyClose[]>>();
@@ -220,21 +237,21 @@ export async function checkBrClaims(claims: BrClaim[], publishedAt: string | nul
     const sgsAsset = SGS_ASSETS.includes(c.asset);
     if (!sgsAsset && !assets.includes(c.asset)) assets.push(c.asset);
     if (!sgsAsset && assets.indexOf(c.asset) >= BR_MAX_ASSETS) {
-      out.push({ ...base, verdict: "not_checked", detail: `Not checked: at most ${BR_MAX_ASSETS} assets per report on the free data plan.`, data_source: BRAPI_ATTRIBUTION });
+      out.push({ ...base, verdict: "not_checked", detail: t(`Not checked: at most ${BR_MAX_ASSETS} assets per report on the free data plan.`, `Não checado: no máximo ${BR_MAX_ASSETS} ativos por laudo no plano gratuito.`), data_source: BRAPI_ATTRIBUTION });
       continue;
     }
     if (!day) {
-      out.push({ ...base, verdict: "inconclusive", detail: "No publication date, so there is no date to compare with.", data_source: "" });
+      out.push({ ...base, verdict: "inconclusive", detail: t("No publication date, so there is no date to compare with.", "Sem data de publicação, não há data para comparar."), data_source: "" });
       continue;
     }
     try {
       if (c.metric === "selic_target") {
         const rows = await sgs(SELIC_TARGET_SERIES, addDays(day, -60), day);
         const v = rows.filter((r) => r.date <= day).at(-1)?.value ?? null;
-        if (v === null) out.push({ ...base, verdict: "inconclusive", detail: "No Selic target value found up to the publication date.", data_source: BCB_ATTRIBUTION });
+        if (v === null) out.push({ ...base, verdict: "inconclusive", detail: t("No Selic target value found up to the publication date.", "Nenhum valor da meta Selic até a data de publicação."), data_source: BCB_ATTRIBUTION });
         else {
           const ok = Math.abs(v - c.claimed_value) <= BR_TOLERANCE.selic_pp;
-          out.push({ ...base, source_value: v, evidence_strength: "concludes", ...(ok ? { verdict: "confirmed" as const } : divergent(c, v, "% a year", BR_TOLERANCE.selic_pp, BCB_ATTRIBUTION, null)), detail: `Selic target on ${day}: ${v}% a year (series ${SELIC_TARGET_SERIES}).`, data_source: BCB_ATTRIBUTION });
+          out.push({ ...base, source_value: v, evidence_strength: "concludes", ...(ok ? { verdict: "confirmed" as const } : divergent(c, v, "% a year", BR_TOLERANCE.selic_pp, BCB_ATTRIBUTION, null, lang)), detail: t(`Selic target on ${day}: ${v}% a year (series ${SELIC_TARGET_SERIES}).`, `Meta Selic em ${day}: ${v}% ao ano (série ${SELIC_TARGET_SERIES}).`), data_source: BCB_ATTRIBUTION });
         }
         continue;
       }
@@ -242,26 +259,26 @@ export async function checkBrClaims(claims: BrClaim[], publishedAt: string | nul
         // Monthly series: the value dated the 1st of the publication month is the one in force that day.
         const rows = await sgs(MINIMUM_WAGE_SERIES, addDays(day, -400), day);
         const v = rows.filter((r) => r.date <= day).at(-1)?.value ?? null;
-        if (v === null) out.push({ ...base, verdict: "inconclusive", detail: "No minimum wage value found up to the publication date.", data_source: BCB_ATTRIBUTION });
+        if (v === null) out.push({ ...base, verdict: "inconclusive", detail: t("No minimum wage value found up to the publication date.", "Nenhum valor de salário mínimo até a data de publicação."), data_source: BCB_ATTRIBUTION });
         else {
           const ok = Math.abs(v - c.claimed_value) <= BR_TOLERANCE.minimum_wage_brl;
-          out.push({ ...base, source_value: v, evidence_strength: "concludes", ...(ok ? { verdict: "confirmed" as const } : divergent(c, v, "BRL", BR_TOLERANCE.minimum_wage_brl, BCB_ATTRIBUTION, null)), detail: `National minimum wage in force on ${day}: R$ ${v.toFixed(2)} (series ${MINIMUM_WAGE_SERIES}).`, data_source: BCB_ATTRIBUTION });
+          out.push({ ...base, source_value: v, evidence_strength: "concludes", ...(ok ? { verdict: "confirmed" as const } : divergent(c, v, "BRL", BR_TOLERANCE.minimum_wage_brl, BCB_ATTRIBUTION, null, lang)), detail: t(`National minimum wage in force on ${day}: R$ ${v.toFixed(2)} (series ${MINIMUM_WAGE_SERIES}).`, `Salário mínimo nacional em vigor em ${day}: R$ ${v.toFixed(2).replace(".", ",")} (série ${MINIMUM_WAGE_SERIES}).`), data_source: BCB_ATTRIBUTION });
         }
         continue;
       }
       const cl = await closesOf(c.asset);
       if (c.metric === "index_points") {
         const last = cl.filter((x) => x.date <= day).at(-1);
-        if (!last) out.push({ ...base, verdict: "inconclusive", detail: "No Ibovespa close found up to the publication date.", data_source: BRAPI_ATTRIBUTION });
+        if (!last) out.push({ ...base, verdict: "inconclusive", detail: t("No Ibovespa close found up to the publication date.", "Nenhum fechamento do Ibovespa até a data de publicação."), data_source: BRAPI_ATTRIBUTION });
         else {
           const ok = Math.abs(last.close / c.claimed_value - 1) <= BR_TOLERANCE.index_points_rel;
-          out.push({ ...base, source_value: last.close, evidence_strength: "concludes", ...(ok ? { verdict: "confirmed" as const } : divergent(c, last.close, "points", BR_TOLERANCE.index_points_rel, BRAPI_ATTRIBUTION, null)), detail: `Ibovespa close on ${last.date}: ${last.close} points.`, data_source: BRAPI_ATTRIBUTION });
+          out.push({ ...base, source_value: last.close, evidence_strength: "concludes", ...(ok ? { verdict: "confirmed" as const } : divergent(c, last.close, "points", BR_TOLERANCE.index_points_rel, BRAPI_ATTRIBUTION, null, lang)), detail: t(`Ibovespa close on ${last.date}: ${last.close} points.`, `Fechamento do Ibovespa em ${last.date}: ${last.close} pontos.`), data_source: BRAPI_ATTRIBUTION });
         }
         continue;
       }
       const w = weeklyChange(cl, day);
       if (!w) {
-        out.push({ ...base, verdict: "inconclusive", detail: `Not enough daily closes for ${c.asset} around ${day}.`, data_source: BRAPI_ATTRIBUTION });
+        out.push({ ...base, verdict: "inconclusive", detail: t(`Not enough daily closes for ${c.asset} around ${day}.`, `Fechamentos diários insuficientes para ${c.asset} perto de ${day}.`), data_source: BRAPI_ATTRIBUTION });
         continue;
       }
       const pct = Math.round(w.pct * 100) / 100;
@@ -269,12 +286,12 @@ export async function checkBrClaims(claims: BrClaim[], publishedAt: string | nul
       out.push({
         ...base,
         source_value: pct,
-        ...(ok ? { verdict: "confirmed" as const } : divergent(c, pct, "pp", BR_TOLERANCE.weekly_change_pp, BRAPI_ATTRIBUTION, roundingRange(w.from.close, w.to.close))),
-        detail: `${c.asset}: close ${w.to.close} on ${w.to.date} vs ${w.from.close} on ${w.from.date}, ${pct}%. "Week" read as the publication week; other definitions can differ slightly.`,
+        ...(ok ? { verdict: "confirmed" as const } : divergent(c, pct, "pp", BR_TOLERANCE.weekly_change_pp, BRAPI_ATTRIBUTION, roundingRange(w.from.close, w.to.close), lang)),
+        detail: t(`${c.asset}: close ${w.to.close} on ${w.to.date} vs ${w.from.close} on ${w.from.date}, ${pct}%. "Week" read as the publication week; other definitions can differ slightly.`, `${c.asset}: fechamento ${w.to.close} em ${w.to.date} contra ${w.from.close} em ${w.from.date}, ${pct}%. "Semana" lida como a semana da publicação; outras definições podem diferir um pouco.`),
         data_source: BRAPI_ATTRIBUTION,
       });
     } catch (e) {
-      out.push({ ...base, verdict: "inconclusive", detail: `Data source failed: ${(e as Error).message}.`, data_source: SGS_ASSETS.includes(c.asset) ? BCB_ATTRIBUTION : BRAPI_ATTRIBUTION });
+      out.push({ ...base, verdict: "inconclusive", detail: t(`Data source failed: ${(e as Error).message}.`, `A fonte de dados falhou: ${(e as Error).message}.`), data_source: SGS_ASSETS.includes(c.asset) ? BCB_ATTRIBUTION : BRAPI_ATTRIBUTION });
     }
   }
   return out;

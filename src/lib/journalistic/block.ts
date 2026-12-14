@@ -13,6 +13,7 @@ import type { AttributedStatement, FactStatement } from "../provenance/statement
 import type { CitedSource } from "../provenance/sources";
 import { findAttribution } from "../text/attribution";
 import type { BrCheckedClaim } from "../market-br/check";
+import { tr, type ReportLang } from "../lang";
 
 export interface JournalisticFact {
   id: string;
@@ -58,7 +59,6 @@ export interface JournalisticBlock {
   facts: JournalisticFact[];
   /** CF6: count per verdict. There is no single score for the text. */
   summary: Record<Cf4Verdict, number>;
-  method: string;
   not_run: { rule: string; name: string; reason: string }[];
 }
 
@@ -67,34 +67,41 @@ const NOT_RUN = [
   { rule: "CF3 (full)", name: "Evidence from other sources", reason: "Only official records of the act itself (Banco Central SGS) are searched in this version; news outlets and other sources are not." },
 ];
 
-const METHOD =
-  "CF1 lists up to 5 factual statements. CF3, minimal version: only official records of the act itself (weight 1), the Banco Central SGS series for the Selic target and the national minimum wage on the publication date. CF4: supported when the official record in force before the publication matches; refuted when it does not; conflicting when the text names another source for the number; insufficient evidence for everything else. A verdict is about the statement, never about who wrote it.";
+const NOT_RUN_PT = [
+  { rule: "CF2", name: "Checagens publicadas", reason: "Precisa de busca em agências de checagem (Google Fact Check Tools); fora desta versão." },
+  { rule: "CF3 (full)", name: "Evidências de outras fontes", reason: "Nesta versão só se buscam registros oficiais do próprio ato (SGS do Banco Central); veículos e outras fontes, não." },
+];
+
 
 const brMetricName: Record<string, string> = { selic_target: "Selic target", minimum_wage: "national minimum wage", weekly_change_pct: "weekly change", index_points: "Ibovespa points" };
 
 /** CF3 + CF4 for one fact from the Brazilian market checks of the same sentence. Only SGS records count (weight 1). */
-function verdictFrom(quote: string, br: BrCheckedClaim[]): { verdict: Cf4Verdict; evidence: Cf3Evidence[]; note: string | null } {
+const brMetricNamePt: Record<string, string> = { selic_target: "meta Selic", minimum_wage: "salário mínimo nacional", weekly_change_pct: "variação semanal", index_points: "pontos do Ibovespa" };
+
+function verdictFrom(quote: string, br: BrCheckedClaim[], lang: ReportLang = "en"): { verdict: Cf4Verdict; evidence: Cf3Evidence[]; note: string | null } {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
   const hit = br.find((c) => (c.metric === "selic_target" || c.metric === "minimum_wage") && (quote.includes(c.quote) || c.quote.includes(quote)));
   if (!hit) return { verdict: "insufficient_evidence", evidence: [], note: null };
   const evidence: Cf3Evidence[] =
     hit.source_value === null
       ? []
-      : [{ source: hit.data_source, record: brMetricName[hit.metric], value: hit.source_value, weight: 1, position: "before", detail: hit.detail }];
+      : [{ source: hit.data_source, record: (lang === "pt" ? brMetricNamePt : brMetricName)[hit.metric], value: hit.source_value, weight: 1, position: "before", detail: hit.detail }];
   const v: Cf4Verdict =
     hit.verdict === "confirmed" ? "supported" : hit.verdict === "inaccurate" ? "refuted" : hit.verdict === "differs_from_cited_source" ? "conflicting_evidence_or_cherry_picking" : "insufficient_evidence";
   const note =
     v === "supported"
-      ? `Supported by an official record: ${hit.detail}`
+      ? t(`Supported by an official record: ${hit.detail}`, `Sustentada por registro oficial: ${hit.detail}`)
       : v === "refuted"
-        ? `Refuted by an official record: ${hit.detail} The text says ${hit.claimed_value}.`
+        ? t(`Refuted by an official record: ${hit.detail} The text says ${hit.claimed_value}.`, `Refutada por registro oficial: ${hit.detail} O texto diz ${hit.claimed_value}.`)
         : v === "conflicting_evidence_or_cherry_picking"
-          ? `The text names its own source (${hit.cited_source}) and the official record differs: ${hit.detail}`
-          : `Official record not available: ${hit.detail}`;
+          ? t(`The text names its own source (${hit.cited_source}) and the official record differs: ${hit.detail}`, `O texto cita a própria fonte (${hit.cited_source}) e o registro oficial diverge: ${hit.detail}`)
+          : t(`Official record not available: ${hit.detail}`, `Registro oficial indisponível: ${hit.detail}`);
   return { verdict: v, evidence, note };
 }
 
 
-export function journalisticBlock(facts: FactStatement[], attributed: AttributedStatement[], links: CitedSource[], br: BrCheckedClaim[] = []): JournalisticBlock {
+export function journalisticBlock(facts: FactStatement[], attributed: AttributedStatement[], links: CitedSource[], br: BrCheckedClaim[] = [], lang: ReportLang = "en"): JournalisticBlock {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
   // Statements with an official record (Selic, minimum wage) come first: CF1 ranks facts with a number
   // that can be checked in a source above the others. A sentence the statements call missed is added.
   const official = br.filter((c) => c.metric === "selic_target" || c.metric === "minimum_wage");
@@ -110,16 +117,16 @@ export function journalisticBlock(facts: FactStatement[], attributed: Attributed
       // Attribution words written in the sentence itself; we only point to them, we never name who.
       const inSentence = findAttribution(f.quote);
       const source_in_text = who
-        ? `${who.speaker}${who.role ? ` (${who.role})` : ""}${who.interested_source ? ", interested source" : ""}`
+        ? `${who.speaker}${who.role ? ` (${who.role})` : ""}${who.interested_source ? t(", interested source", ", fonte interessada") : ""}`
         : link
           ? link.ref
           : inSentence
-            ? `attributed in the sentence ("${inSentence}")`
+            ? t(`attributed in the sentence ("${inSentence}")`, `atribuída na própria frase ("${inSentence}")`)
             : null;
-      const cf = verdictFrom(f.quote, br);
+      const cf = verdictFrom(f.quote, br, lang);
       const market = hasMarketNumber(f.quote) && cf.evidence.length === 0;
-      const said = source_in_text ? `The text attributes this to ${source_in_text}.` : "The text gives no source for this statement.";
-      const base = cf.note ? `${said} ${cf.note}` : `${said} No official record was found for it in this version: insufficient evidence.`;
+      const said = source_in_text ? t(`The text attributes this to ${source_in_text}.`, `O texto atribui isto a ${source_in_text}.`) : t("The text gives no source for this statement.", "O texto não dá fonte para esta afirmação.");
+      const base = cf.note ? `${said} ${cf.note}` : `${said} ${t("No official record was found for it in this version: insufficient evidence.", "Nenhum registro oficial encontrado nesta versão: evidência insuficiente.")}`;
       return {
         id: `A${i + 1}`,
         quote: f.quote,
@@ -127,11 +134,11 @@ export function journalisticBlock(facts: FactStatement[], attributed: Attributed
         source_in_text,
         verdict: cf.verdict,
         evidence: cf.evidence,
-        detail: market ? `${base} It has a market number that no data block checked in this version.` : base,
+        detail: market ? `${base} ${t("It has a market number that no data block checked in this version.", "Tem número de mercado que nenhum bloco de dados checou nesta versão.")}` : base,
         market_number_not_checked: market,
       };
     });
   const summary: Record<Cf4Verdict, number> = { supported: 0, refuted: 0, insufficient_evidence: 0, conflicting_evidence_or_cherry_picking: 0 };
   for (const f of list) summary[f.verdict]++;
-  return { facts: list, summary, method: METHOD, not_run: NOT_RUN };
+  return { facts: list, summary, not_run: lang === "pt" ? NOT_RUN_PT : NOT_RUN };
 }

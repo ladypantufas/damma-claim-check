@@ -16,6 +16,7 @@ import { canonicalJson, sha256Hex } from "./canonical";
 import { journalisticBlock, type JournalisticBlock } from "../journalistic/block";
 import { complianceBlock, type ComplianceBlock } from "../compliance/block";
 import { coverage as coverageMap, type Coverage } from "./coverage";
+import { detectLang, type ReportLang } from "../lang";
 import { blocksLabel, defaultBlocks, planBlocks, reputationalBlock, synthesis, type BlockConfig, type BlockName, type BlockPlan, type ReputationalBlock } from "./blocks";
 import { outletOf } from "./store";
 import { trackRecord, type TrackRecord } from "./track-record";
@@ -23,6 +24,7 @@ import { checkBrClaims, findBrClaims, type BrCheckedClaim } from "../market-br/c
 
 export const REPORT_VERSION = "damma-claimcheck-v1";
 export const DISCLAIMER = "Not investment advice. This report verifies factual claims against market data only.";
+export const DISCLAIMER_PT = "Não é recomendação de investimento. Este laudo confere afirmações factuais com dados de mercado e registros oficiais.";
 export const ATTRIBUTION = "Data provided by CoinGecko (https://www.coingecko.com)";
 
 export interface ReportInput {
@@ -90,6 +92,18 @@ function methodText(): string {
   ].join(" ");
 }
 
+const LIMITATIONS_PT = [
+  "Identidade do autor e conteúdo das fontes não foram verificados de forma independente nesta versão.",
+  "Falas atribuídas a pessoas são registradas como ditas; se são verdadeiras, e se nomes e cargos estão corretos, não é checado.",
+  "Conteúdo gerado ou alterado por IA não é detectado nesta versão.",
+  "Versões anteriores do texto e cópias (plágio) não são buscadas nesta versão.",
+  "Se uma lei ou norma citada está em vigor só se sabe para uma lista curta conferida à mão em fontes oficiais; as demais saem como não checadas.",
+  `As tolerâncias, a janela de ${PRICE_LEVEL_WINDOW_SECONDS / 3600} horas e a tolerância de toque de ${pct(PRICE_LEVEL_TOUCH_TOLERANCE)} são estimativas, a calibrar com uma base de testes real.`,
+  "Volume negociado pode incluir wash trading (Cong et al., 2023, Crypto Wash Trading, Management Science).",
+  "Só tokens Solana identificados por endereço de contrato e afirmações em dólar são checados no bloco News.",
+  "Os temas do mapa de cobertura vêm de uma lista fixa de palavras e podem errar: são hipótese.",
+];
+
 const LIMITATIONS = [
   "Author identity and source content were not independently verified in this version.",
   "Statements attributed to people are recorded as said; whether they are true, and whether the names and roles are correct, is not checked.",
@@ -99,6 +113,7 @@ const LIMITATIONS = [
   `Tolerances, the ${PRICE_LEVEL_WINDOW_SECONDS / 3600}-hour window and the ${pct(PRICE_LEVEL_TOUCH_TOLERANCE)} touch tolerance are estimates, to be calibrated with a real test base.`,
   "Reported trading volume can include wash trading (Cong et al., 2023, Crypto Wash Trading, Management Science).",
   "Only Solana tokens identified by contract address and claims in US dollars are checked.",
+  "Coverage topics come from a fixed word list and can be wrong: they are a hypothesis.",
 ];
 
 function assemble(
@@ -111,7 +126,7 @@ function assemble(
   checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean; found_by_models: string[] })[],
   notCheckable: (NotCheckable & { level_context: unknown })[],
   check: { started_at: string; finished_at: string },
-  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null; compliance?: ComplianceBlock | null; coverage?: Coverage | null },
+  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null; compliance?: ComplianceBlock | null; coverage?: Coverage | null; lang?: ReportLang },
 ) {
   const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
   const br = step4.brMarket ?? [];
@@ -121,6 +136,7 @@ function assemble(
   return {
     report_version: REPORT_VERSION,
     report_id: id,
+    language: step4.lang ?? "en",
     created_at: createdAt,
     input,
     warnings: reportWarnings(input.published_at, createdAt, provenance.authorship.sources),
@@ -196,7 +212,7 @@ function assemble(
           compliance: step4.compliance
             ? { interested: step4.compliance.interested_sources.length, promotional: step4.compliance.promotional.length, recommendations: step4.compliance.recommendations.length, conflict: provenance.authorship.conflict_of_interest.status }
             : undefined,
-        }),
+        }, step4.lang),
       },
       step4_br_market_block: step4.brMarket ? { claims: step4.brMarket, data_sources: ["brapi.dev", "Banco Central do Brasil, SGS (ODbL)"] } : null,
       step4_journalistic_block: step4.journalistic,
@@ -217,9 +233,9 @@ function assemble(
       cross_check: check,
     },
     data_sources: [...provenance.data_sources, ...checked.flatMap((c) => c.data_sources), ...notCheckable.flatMap((n) => (n.level_context as { data_sources?: DataSource[] } | null)?.data_sources ?? [])],
-    method: methodText(),
-    limitations: LIMITATIONS,
-    disclaimer: DISCLAIMER,
+    method: methodText(), // kept in the JSON for the record; never shown on the report page (Bianca, 14/12/2026)
+    limitations: step4.lang === "pt" ? LIMITATIONS_PT : LIMITATIONS,
+    disclaimer: step4.lang === "pt" ? DISCLAIMER_PT : DISCLAIMER,
     attribution: ATTRIBUTION,
   };
 }
@@ -261,13 +277,15 @@ export async function buildReport(
   };
   const reportId = id();
   const outlet = outletOf(input.article_url);
+  // Report language = language of the analysed text (14/12/2026, Bianca).
+  const lang = detectLang(provenance.segmentation?.article_text ?? input.text);
   const plan = planBlocks(input.blocks ?? defaultBlocks(), {
     marketClaims: articleClaims.length,
     tokens: provenance.tokens.length,
     outlet,
     author: input.author_handle,
     brClaims: brClaims.length,
-  });
+  }, lang);
   const started_at = now().toISOString();
   const checked = [];
   for (const c of plan.news.run ? articleClaims : []) {
@@ -307,14 +325,14 @@ export async function buildReport(
     notCheckable.push({ ...n, level_context: ctx });
   }
   // Brazilian market block: B3 stocks, Ibovespa and Selic (rule-based, no language model).
-  const brMarket = plan.br_market.run ? await brCheck(brClaims, input.published_at) : null;
+  const brMarket = plan.br_market.run ? await brCheck(brClaims, input.published_at, { lang }) : null;
   // Journalistic block: general facts that are not already market claims of the News block.
   // Selic and minimum wage stay: they are facts with an official record, the base of CF3 and CF4 (14/12/2026).
   const st = provenance.authorship.statements;
   const official = (m: string) => m === "selic_target" || m === "minimum_wage";
   const marketQuotes = [...(plan.news.run ? articleClaims.map((c) => c.quote) : []), ...(plan.br_market.run ? brClaims.filter((c) => !official(c.metric)).map((c) => c.quote) : [])];
   const facts = (st?.facts ?? []).filter((f) => !marketQuotes.some((q) => f.quote.includes(q) || q.includes(f.quote)));
-  const journalistic = plan.journalistic.run ? journalisticBlock(facts, st?.attributed ?? [], provenance.authorship.sources, brMarket ?? []) : null;
+  const journalistic = plan.journalistic.run ? journalisticBlock(facts, st?.attributed ?? [], provenance.authorship.sources, brMarket ?? [], lang) : null;
   // Reputational block: snapshot of the counters now; a database failure never blocks the report.
   let reputational: ReputationalBlock | null = null;
   if (plan.reputational.run) {
@@ -325,10 +343,10 @@ export async function buildReport(
     } catch {
       plan.reputational = { run: false, reason: "the database could not be read" };
     }
-    if (plan.reputational.run) reputational = reputationalBlock(records, now().toISOString());
+    if (plan.reputational.run) reputational = reputationalBlock(records, now().toISOString(), lang);
   }
   // Compliance block: the author layer of step 2 read together (rules only, never a verdict).
-  const compliance = plan.compliance.run ? complianceBlock(provenance, provenance.segmentation?.article_text ?? input.text) : null;
+  const compliance = plan.compliance.run ? complianceBlock(provenance, provenance.segmentation?.article_text ?? input.text, lang) : null;
   // Coverage map: what the blocks that ran resolve, and what is outside every block that exists today.
   const done = (v: string) => v !== "inconclusive" && v !== "not_checked";
   const coverage = coverageMap({
@@ -339,8 +357,8 @@ export async function buildReport(
     },
     unresolvedFacts: facts.map((f) => f.quote).filter((q) => !(brMarket ?? []).some((c) => done(c.verdict) && (q.includes(c.quote) || c.quote.includes(q)))),
     opinions: notCheckable.filter((n) => n.reason === "opinion_or_prediction").map((n) => n.quote),
-  });
+  }, lang);
   const finished_at = now().toISOString();
-  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket, compliance, coverage });
+  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket, compliance, coverage, lang });
   return { report, sha256: sha256Hex(canonicalJson(report)) };
 }

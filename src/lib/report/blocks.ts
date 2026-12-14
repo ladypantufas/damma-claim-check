@@ -12,6 +12,7 @@
 
 import type { TrackRecord } from "./track-record";
 import { trackRecordText } from "./track-record";
+import { tr, type ReportLang } from "../lang";
 
 export const BLOCK_NAMES = ["news", "br_market", "journalistic", "reputational", "compliance"] as const;
 /** Blocks REPORT_BLOCKS can switch; compliance is always on unless one analysis turns it off. */
@@ -35,26 +36,29 @@ export function defaultBlocks(env = process.env.REPORT_BLOCKS): BlockConfig {
 export function planBlocks(
   cfg: BlockConfig,
   facts: { marketClaims: number; tokens: number; outlet: string | null; author: string | null; brClaims?: number },
+  lang: ReportLang = "en",
 ): Record<BlockName, BlockPlan> {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
   const off = (b: BlockName) => cfg[b] === false;
+  const switched = { run: false, reason: t("switched off for this analysis", "desligado nesta análise") };
   return {
-    journalistic: off("journalistic") ? { run: false, reason: "switched off for this analysis" } : { run: true, reason: "always runs" },
+    journalistic: off("journalistic") ? switched : { run: true, reason: t("always runs", "sempre roda") },
     news: off("news")
-      ? { run: false, reason: "switched off for this analysis" }
+      ? switched
       : facts.marketClaims > 0 || facts.tokens > 0
-        ? { run: true, reason: "the text has crypto market numbers or a Solana token" }
-        : { run: false, reason: "no crypto market numbers or Solana token in the text" },
+        ? { run: true, reason: t("the text has crypto market numbers or a Solana token", "o texto tem números de mercado cripto ou token Solana") }
+        : { run: false, reason: t("no crypto market numbers or Solana token in the text", "o texto não tem números de mercado cripto nem token Solana") },
     br_market: off("br_market")
-      ? { run: false, reason: "switched off for this analysis" }
+      ? switched
       : (facts.brClaims ?? 0) > 0
-        ? { run: true, reason: "the text has B3 stock, Ibovespa, Selic or minimum wage numbers" }
-        : { run: false, reason: "no B3 stock, Ibovespa, Selic or minimum wage numbers in the text" },
+        ? { run: true, reason: t("the text has B3 stock, Ibovespa, Selic or minimum wage numbers", "o texto tem números de ações da B3, Ibovespa, Selic ou salário mínimo") }
+        : { run: false, reason: t("no B3 stock, Ibovespa, Selic or minimum wage numbers in the text", "o texto não tem números de ações da B3, Ibovespa, Selic nem salário mínimo") },
     reputational: off("reputational")
-      ? { run: false, reason: "switched off for this analysis" }
+      ? switched
       : facts.outlet || facts.author
-        ? { run: true, reason: "the analysis has an outlet or an author handle" }
-        : { run: false, reason: "no link or author handle given" },
-    compliance: off("compliance") ? { run: false, reason: "switched off for this analysis" } : { run: true, reason: "always runs (sources and authors, step 2)" },
+        ? { run: true, reason: t("the analysis has an outlet or an author handle", "a análise tem veículo ou perfil de autor") }
+        : { run: false, reason: t("no link or author handle given", "sem link nem perfil de autor") },
+    compliance: off("compliance") ? switched : { run: true, reason: t("always runs (sources and authors, step 2)", "sempre roda (fontes e autores, passo 2)") },
   };
 }
 
@@ -68,12 +72,12 @@ export interface ReputationalBlock {
   note: string;
 }
 
-export function reputationalBlock(records: TrackRecord[], asOf: string): ReputationalBlock {
+export function reputationalBlock(records: TrackRecord[], asOf: string, lang: ReportLang = "en"): ReputationalBlock {
   return {
     as_of: asOf,
     records,
-    verdict: records.map(trackRecordText).join(" "),
-    note: "Counts of earlier reports in this database at the time of this report. It is not a rating of any outlet or person.",
+    verdict: records.map((r) => trackRecordText(r, lang)).join(" "),
+    note: tr(lang, "Counts of earlier reports in this database at the time of this report. It is not a rating of any outlet or person.", "Contagem de laudos anteriores nesta base no momento deste laudo. Não é nota de nenhum veículo nem pessoa."),
   };
 }
 
@@ -88,35 +92,62 @@ export function synthesis(
     compliance?: { interested: number; promotional: number; recommendations: number; conflict: string };
     coverage?: { sentence: string } | null;
   },
+  lang: ReportLang = "en",
 ): { lines: string[]; how_they_complement: string } {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
   const lines: string[] = [];
-  if (r.coverage) lines.push(`Coverage: ${r.coverage.sentence}`);
+  if (r.coverage) lines.push(`${t("Coverage", "Cobertura")}: ${r.coverage.sentence}`);
   if (plan.news.run && r.news)
-    lines.push(`News block: ${r.news.checked} market claim(s) cross-checked with CoinGecko, ${r.news.confirmed} confirmed, ${r.news.not_confirmed} not confirmed or inconclusive.`);
-  if (plan.br_market?.run && r.br_market)
-    lines.push(`Brazilian market block: ${r.br_market.checked} number(s) on B3 stocks, Ibovespa or Selic checked against brapi.dev and Banco Central data, ${r.br_market.confirmed} confirmed, ${r.br_market.inaccurate} inaccurate, ${r.br_market.differs} differ from the source the text cites, the rest inconclusive.${r.br_market.not_checked ? ` ${r.br_market.not_checked} more number(s) were not checked (limit of assets per report on the free data plan).` : ""}`);
+    lines.push(
+      t(
+        `News block: ${r.news.checked} market claim(s) cross-checked with CoinGecko, ${r.news.confirmed} confirmed, ${r.news.not_confirmed} not confirmed or inconclusive.`,
+        `Bloco News: ${r.news.checked} afirmação(ões) de mercado conferida(s) com a CoinGecko, ${r.news.confirmed} confirmada(s), ${r.news.not_confirmed} não confirmada(s) ou inconclusiva(s).`,
+      ),
+    );
+  if (plan.br_market?.run && r.br_market) {
+    const b = r.br_market;
+    lines.push(
+      t(
+        `Brazilian market block: ${b.checked} number(s) on B3 stocks, Ibovespa, Selic or minimum wage checked against brapi.dev and Banco Central data, ${b.confirmed} confirmed, ${b.inaccurate} inaccurate, ${b.differs} differ from the source the text cites, the rest inconclusive.${b.not_checked ? ` ${b.not_checked} more number(s) were not checked (limit of assets per report on the free data plan).` : ""}`,
+        `Bloco de mercado brasileiro: ${b.checked} número(s) de ações da B3, Ibovespa, Selic ou salário mínimo conferido(s) com dados da brapi.dev e do Banco Central, ${b.confirmed} confirmado(s), ${b.inaccurate} impreciso(s), ${b.differs} diferente(s) da fonte que o texto cita, o resto inconclusivo.${b.not_checked ? ` Mais ${b.not_checked} número(s) não foram checados (limite de ativos por laudo no plano gratuito).` : ""}`,
+      ),
+    );
+  }
   if (plan.journalistic.run && r.journalistic) {
-    const v = r.journalistic.summary;
+    const j = r.journalistic;
+    const v = j.summary;
     const verdicts = v
-      ? ` Verdicts: ${v.supported} supported, ${v.refuted} refuted, ${v.conflicting_evidence_or_cherry_picking} conflicting, ${v.insufficient_evidence} with insufficient evidence (only official records are searched in this version).`
-      : " None checked against other sources in this version.";
-    lines.push(`Journalistic block: ${r.journalistic.facts} factual statement(s), ${r.journalistic.with_source} with a source given in the text.${verdicts}${r.journalistic.market_numbers_not_checked ? ` ${r.journalistic.market_numbers_not_checked} of them have a market number that no data block checked.` : ""}`);
+      ? t(
+          ` Verdicts: ${v.supported} supported, ${v.refuted} refuted, ${v.conflicting_evidence_or_cherry_picking} conflicting, ${v.insufficient_evidence} with insufficient evidence (only official records are searched in this version).`,
+          ` Vereditos: ${v.supported} sustentada(s), ${v.refuted} refutada(s), ${v.conflicting_evidence_or_cherry_picking} com evidência conflitante, ${v.insufficient_evidence} com evidência insuficiente (nesta versão só registros oficiais são buscados).`,
+        )
+      : t(" None checked against other sources in this version.", " Nenhuma conferida em outras fontes nesta versão.");
+    const mk = j.market_numbers_not_checked
+      ? t(` ${j.market_numbers_not_checked} of them have a market number that no data block checked.`, ` ${j.market_numbers_not_checked} delas têm número de mercado que nenhum bloco de dados checou.`)
+      : "";
+    lines.push(t(`Journalistic block: ${j.facts} factual statement(s), ${j.with_source} with a source given in the text.`, `Bloco jornalístico: ${j.facts} afirmação(ões) factual(is), ${j.with_source} com fonte dada no texto.`) + verdicts + mk);
   }
   if (plan.reputational.run && r.reputational)
-    lines.push(`Reputational block: ${r.reputational.earlier_reports} earlier report(s) from the same outlet or author in this database.`);
+    lines.push(t(`Reputational block: ${r.reputational.earlier_reports} earlier report(s) from the same outlet or author in this database.`, `Bloco reputacional: ${r.reputational.earlier_reports} laudo(s) anterior(es) do mesmo veículo ou autor nesta base.`));
   if (plan.compliance?.run && r.compliance) {
     const c = r.compliance;
-    const conflict = c.conflict === "declared" ? "declared" : c.conflict === "not_declared" ? "not declared" : "not applicable";
-    lines.push(`Compliance block: conflict of interest ${conflict}; ${c.interested} quote(s) from interested sources; ${c.promotional} sentence(s) with promotional, urgency or guarantee language; ${c.recommendations} buy or sell recommendation(s) (author registration not checked). Context, not a verdict.`);
+    const conflict =
+      c.conflict === "declared" ? t("declared", "declarado") : c.conflict === "not_declared" ? t("not declared", "não declarado") : t("not applicable", "não se aplica");
+    lines.push(
+      t(
+        `Compliance block: conflict of interest ${conflict}; ${c.interested} quote(s) from interested sources; ${c.promotional} sentence(s) with promotional, urgency or guarantee language; ${c.recommendations} buy or sell recommendation(s) (author registration not checked). Context, not a verdict.`,
+        `Bloco de compliance: conflito de interesse ${conflict}; ${c.interested} fala(s) de fontes interessadas; ${c.promotional} frase(s) com linguagem promocional, de urgência ou de garantia; ${c.recommendations} recomendação(ões) de compra ou venda (registro do autor não conferido). Contexto, não veredito.`,
+      ),
+    );
   }
   const parts: string[] = [];
-  if (plan.news.run) parts.push("market numbers are checked against data");
-  if (plan.br_market?.run) parts.push("Brazilian market numbers are checked against brapi.dev and Banco Central data");
-  if (plan.journalistic.run) parts.push("the other facts show where the text says they come from");
-  if (plan.reputational.run) parts.push("the history shows how earlier texts from the same outlet or author were checked");
-  if (plan.compliance?.run) parts.push("compliance shows who has an interest in what is said and how the text tries to persuade");
+  if (plan.news.run) parts.push(t("market numbers are checked against data", "números de mercado são conferidos com dados"));
+  if (plan.br_market?.run) parts.push(t("Brazilian market numbers are checked against brapi.dev and Banco Central data", "números do mercado brasileiro são conferidos com dados da brapi.dev e do Banco Central"));
+  if (plan.journalistic.run) parts.push(t("the other facts show where the text says they come from", "os demais fatos mostram de onde o texto diz que vêm"));
+  if (plan.reputational.run) parts.push(t("the history shows how earlier texts from the same outlet or author were checked", "o histórico mostra como textos anteriores do mesmo veículo ou autor foram checados"));
+  if (plan.compliance?.run) parts.push(t("compliance shows who has an interest in what is said and how the text tries to persuade", "o compliance mostra quem tem interesse no que é dito e como o texto tenta convencer"));
   const how = parts.length
-    ? `Read together: ${parts.join("; ")}. Each block has its own result; one does not change another.`
-    : "No thematic block ran for this analysis.";
+    ? t(`Read together: ${parts.join("; ")}. Each block has its own result; one does not change another.`, `Lidos juntos: ${parts.join("; ")}. Cada bloco tem seu próprio resultado; um não muda o outro.`)
+    : t("No thematic block ran for this analysis.", "Nenhum bloco temático rodou nesta análise.");
   return { lines, how_they_complement: how };
 }

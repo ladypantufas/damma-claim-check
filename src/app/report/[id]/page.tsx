@@ -375,9 +375,6 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
 
         {r.steps.step4_journalistic_block && (
           <Section n={4} title="Journalistic block: factual statements">
-            <p className="text-sm text-ink-soft">
-              {r.steps.step4_journalistic_block.method ?? "General factual statements (market numbers are in the News block). Each one shows the source the text itself gives. Not checked against other sources in this version."}
-            </p>
             {r.steps.step4_journalistic_block.summary && (
               <p className="text-sm">
                 {r.steps.step4_journalistic_block.summary.supported} supported, {r.steps.step4_journalistic_block.summary.refuted} refuted,{" "}
@@ -431,7 +428,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-ink-soft">{r.steps.step4_compliance_block.note} Basis: {r.steps.step4_compliance_block.basis}</p>
+            <p className="text-xs text-ink-soft">{r.steps.step4_compliance_block.note}</p>
           </Section>
         )}
 
