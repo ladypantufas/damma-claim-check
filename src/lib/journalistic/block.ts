@@ -3,17 +3,28 @@
 // for each, the report says which source the text itself gives (a person or organization
 // quoted, or a link). CF2 to CF4 (published fact-checks, evidence, verdict) need a web
 // search and are "not checked in this version". Never "false": only what was or was not checked.
+// 14/12/2026 (Bianca; Helena to validate): CF3 and CF4 run in a minimal version, as the rules v2.2
+// (section 10) ask for the hackathon. CF3 uses only official records of the act itself (weight 1):
+// Banco Central SGS for the Selic target and the national minimum wage, already read by the
+// Brazilian market block. CF4 gives the methodology's verdicts; every other fact is
+// "insufficient_evidence". CF6 sums the verdicts (no single score for the text).
 
 import type { AttributedStatement, FactStatement } from "../provenance/statements";
 import type { CitedSource } from "../provenance/sources";
 import { findAttribution } from "../text/attribution";
+import type { BrCheckedClaim } from "../market-br/check";
 
 export interface JournalisticFact {
   id: string;
   quote: string;
   kind: FactStatement["kind"];
   source_in_text: string | null;
-  check: "not_checked";
+  /** @deprecated kept for reports made before 14/12/2026; read `verdict`. */
+  check?: "not_checked";
+  /** CF4 (methodology v0.3, section 6). */
+  verdict: Cf4Verdict;
+  /** CF3, minimal version: official records only. Empty when no evidence was searched for this fact. */
+  evidence: Cf3Evidence[];
   detail: string;
   /**
    * The sentence has a market number (price, % change, index points) that no data block checked,
@@ -30,21 +41,70 @@ const TAX_WORD = /(?<![\p{L}])(?:al[ií]quota|impostos?|tributa\w*|tax(?:es)?|IR
 /** A market number in a general fact: a price, % or points next to a market word, and not a tax rate. */
 export const hasMarketNumber = (q: string) => NUMBER.test(q) && MARKET_WORD.test(q) && !TAX_WORD.test(q);
 
+export type Cf4Verdict = "supported" | "refuted" | "insufficient_evidence" | "conflicting_evidence_or_cherry_picking";
+
+export interface Cf3Evidence {
+  source: string;
+  record: string;
+  value: number | null;
+  /** 1 = official record of the act itself (methodology v0.3, section 6). */
+  weight: 1;
+  /** The record was in force before the statement was published. */
+  position: "before";
+  detail: string;
+}
+
 export interface JournalisticBlock {
   facts: JournalisticFact[];
+  /** CF6: count per verdict. There is no single score for the text. */
+  summary: Record<Cf4Verdict, number>;
+  method: string;
   not_run: { rule: string; name: string; reason: string }[];
 }
 
 const NOT_RUN = [
-  { rule: "CF2", name: "Published fact-checks", reason: "Needs a search in fact-checking agencies; not in this version." },
-  { rule: "CF3", name: "Evidence", reason: "Needs a web search for sources; not in this version." },
-  { rule: "CF4", name: "Verdict", reason: "Depends on CF3; not in this version." },
+  { rule: "CF2", name: "Published fact-checks", reason: "Needs a search in fact-checking agencies (Google Fact Check Tools); not in this version." },
+  { rule: "CF3 (full)", name: "Evidence from other sources", reason: "Only official records of the act itself (Banco Central SGS) are searched in this version; news outlets and other sources are not." },
 ];
 
+const METHOD =
+  "CF1 lists up to 5 factual statements. CF3, minimal version: only official records of the act itself (weight 1), the Banco Central SGS series for the Selic target and the national minimum wage on the publication date. CF4: supported when the official record in force before the publication matches; refuted when it does not; conflicting when the text names another source for the number; insufficient evidence for everything else. A verdict is about the statement, never about who wrote it.";
 
-export function journalisticBlock(facts: FactStatement[], attributed: AttributedStatement[], links: CitedSource[]): JournalisticBlock {
-  return {
-    facts: facts.slice(0, 5).map((f, i) => {
+const brMetricName: Record<string, string> = { selic_target: "Selic target", minimum_wage: "national minimum wage", weekly_change_pct: "weekly change", index_points: "Ibovespa points" };
+
+/** CF3 + CF4 for one fact from the Brazilian market checks of the same sentence. Only SGS records count (weight 1). */
+function verdictFrom(quote: string, br: BrCheckedClaim[]): { verdict: Cf4Verdict; evidence: Cf3Evidence[]; note: string | null } {
+  const hit = br.find((c) => (c.metric === "selic_target" || c.metric === "minimum_wage") && (quote.includes(c.quote) || c.quote.includes(quote)));
+  if (!hit) return { verdict: "insufficient_evidence", evidence: [], note: null };
+  const evidence: Cf3Evidence[] =
+    hit.source_value === null
+      ? []
+      : [{ source: hit.data_source, record: brMetricName[hit.metric], value: hit.source_value, weight: 1, position: "before", detail: hit.detail }];
+  const v: Cf4Verdict =
+    hit.verdict === "confirmed" ? "supported" : hit.verdict === "inaccurate" ? "refuted" : hit.verdict === "differs_from_cited_source" ? "conflicting_evidence_or_cherry_picking" : "insufficient_evidence";
+  const note =
+    v === "supported"
+      ? `Supported by an official record: ${hit.detail}`
+      : v === "refuted"
+        ? `Refuted by an official record: ${hit.detail} The text says ${hit.claimed_value}.`
+        : v === "conflicting_evidence_or_cherry_picking"
+          ? `The text names its own source (${hit.cited_source}) and the official record differs: ${hit.detail}`
+          : `Official record not available: ${hit.detail}`;
+  return { verdict: v, evidence, note };
+}
+
+
+export function journalisticBlock(facts: FactStatement[], attributed: AttributedStatement[], links: CitedSource[], br: BrCheckedClaim[] = []): JournalisticBlock {
+  // Statements with an official record (Selic, minimum wage) come first: CF1 ranks facts with a number
+  // that can be checked in a source above the others. A sentence the statements call missed is added.
+  const official = br.filter((c) => c.metric === "selic_target" || c.metric === "minimum_wage");
+  const covers = (q: string, c: BrCheckedClaim) => q.includes(c.quote) || c.quote.includes(q);
+  const ranked = [
+    ...facts.filter((f) => official.some((c) => covers(f.quote, c))),
+    ...official.filter((c) => !facts.some((f) => covers(f.quote, c))).map((c) => ({ quote: c.quote, kind: "number" }) as FactStatement),
+    ...facts.filter((f) => !official.some((c) => covers(f.quote, c))),
+  ];
+  const list = ranked.slice(0, 5).map((f, i) => {
       const who = attributed.find((a) => a.quote === f.quote);
       const link = links.find((l) => f.quote.includes(l.ref));
       // Attribution words written in the sentence itself; we only point to them, we never name who.
@@ -56,18 +116,22 @@ export function journalisticBlock(facts: FactStatement[], attributed: Attributed
           : inSentence
             ? `attributed in the sentence ("${inSentence}")`
             : null;
-      const market = hasMarketNumber(f.quote);
-      const base = source_in_text ? `The text attributes this to ${source_in_text}. Not checked against other sources in this version.` : "The text gives no source for this statement. Not checked against other sources in this version.";
+      const cf = verdictFrom(f.quote, br);
+      const market = hasMarketNumber(f.quote) && cf.evidence.length === 0;
+      const said = source_in_text ? `The text attributes this to ${source_in_text}.` : "The text gives no source for this statement.";
+      const base = cf.note ? `${said} ${cf.note}` : `${said} No official record was found for it in this version: insufficient evidence.`;
       return {
         id: `A${i + 1}`,
         quote: f.quote,
         kind: f.kind,
         source_in_text,
-        check: "not_checked" as const,
+        verdict: cf.verdict,
+        evidence: cf.evidence,
         detail: market ? `${base} It has a market number that no data block checked in this version.` : base,
         market_number_not_checked: market,
       };
-    }),
-    not_run: NOT_RUN,
-  };
+    });
+  const summary: Record<Cf4Verdict, number> = { supported: 0, refuted: 0, insufficient_evidence: 0, conflicting_evidence_or_cherry_picking: 0 };
+  for (const f of list) summary[f.verdict]++;
+  return { facts: list, summary, method: METHOD, not_run: NOT_RUN };
 }
