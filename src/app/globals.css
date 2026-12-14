@@ -16,6 +16,8 @@
   --petrol: #052427;
   --paper: #f6e9df;
   --wine: #7f171d;
+  --clay: #d4794a; /* mosaic accent from the 28/11 identity board */
+  --cream: #f6e9df;
 }
 
 @theme inline {
@@ -33,6 +35,8 @@
   --color-petrol: var(--petrol);
   --color-paper: var(--paper);
   --color-wine: var(--wine);
+  --color-clay: var(--clay);
+  --color-cream: var(--cream);
   --font-sans: var(--font-archivo);
   --font-display: var(--font-jost);
   --font-mono: var(--font-geist-mono);

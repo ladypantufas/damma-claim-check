@@ -17,10 +17,10 @@ const HOW: [string, string][] = [
 export default function PartnerBlock({ dark = false }: { dark?: boolean }) {
   const soft = dark ? "text-white/75" : "text-ink-soft";
   return (
-    <section className={`flex flex-col gap-4 rounded-3xl p-6 ${dark ? "bg-petrol text-white" : "border border-line bg-card"}`}>
+    <section className={`flex flex-col gap-4 rounded-sm p-6 md:p-8 ${dark ? "bg-petrol text-white" : "border border-line bg-card"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-2xl font-semibold"><T en="For partner wallets" pt="Para carteiras parceiras" /></h2>
-        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${dark ? "bg-white/15" : "bg-accent-soft text-accent"}`}><T en="Proposal" pt="Proposta" /></span>
+        <span className={`rounded-sm px-2.5 py-0.5 text-xs font-medium ${dark ? "bg-white/15" : "bg-accent-soft text-accent"}`}><T en="Proposal" pt="Proposta" /></span>
       </div>
       <p className={`text-sm ${soft}`}>
         <T
