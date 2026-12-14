@@ -5,6 +5,11 @@
 // 3. Ibovespa weekly % change and closing points against brapi (^BVSP);
 // 4. minimum wage in R$ ("salário mínimo de R$ 1.621") against Banco Central SGS 1619 in the
 //    publication month (added 14/12/2026). An official record of the act itself: weight 1 in CF3.
+// 5. IPCA (added 14/12/2026, Bianca: more official sources inside the report): over 12 months
+//    against SGS 13522 and in a named month against SGS 433. IBGE's official inflation, published
+//    in the Banco Central SGS: weight 1 in CF3. An IPCA number with no period is left out.
+// 6. US dollar in R$ against the PTAX selling rate of the publication day (SGS 1). PTAX is the
+//    day's reference average, not the closing quote: 2% tolerance (Bianca, 14/12/2026), "indicates".
 // Weekly change = last close of the publication week vs. last close before that week's Monday.
 // A wrong sign or a value outside tolerance is "inaccurate"; missing data is "inconclusive".
 // When the text names its own data source for that number ("Fonte: Investing", "segundo a B3"),
@@ -12,17 +17,22 @@
 // say the text is wrong, only that our source differs. The report explains what diverges.
 
 import { tr, type ReportLang } from "../lang";
-import { BCB_ATTRIBUTION, BRAPI_ATTRIBUTION, dailyCloses, MINIMUM_WAGE_SERIES, SELIC_TARGET_SERIES, sgsSeries, type DailyClose } from "./sources";
+import { BCB_ATTRIBUTION, BRAPI_ATTRIBUTION, dailyCloses, IPCA_12M_SERIES, IPCA_MONTH_SERIES, MINIMUM_WAGE_SERIES, PTAX_SELL_SERIES, SELIC_TARGET_SERIES, sgsSeries, type DailyClose } from "./sources";
 
-export type BrMetric = "selic_target" | "weekly_change_pct" | "index_points" | "minimum_wage";
+export type BrMetric = "selic_target" | "weekly_change_pct" | "index_points" | "minimum_wage" | "ipca_12m" | "ipca_month" | "usd_brl";
+/** Metrics read from an official record of the act itself (weight 1 in CF3 of the journalistic block). */
+export const OFFICIAL_BR_METRICS: readonly BrMetric[] = ["selic_target", "minimum_wage", "ipca_12m", "ipca_month"];
+export const isOfficialBrMetric = (m: string) => (OFFICIAL_BR_METRICS as readonly string[]).includes(m);
 /** "not_checked": left out on purpose (limit of assets per report), not a failure of the method (F21, 13/12/2026). */
 export type BrVerdict = "confirmed" | "inaccurate" | "differs_from_cited_source" | "inconclusive" | "not_checked";
 
 export interface BrClaim {
   quote: string;
   metric: BrMetric;
-  asset: string; // ticker, ^BVSP, SELIC or MINIMUM_WAGE
+  asset: string; // ticker, ^BVSP, SELIC, MINIMUM_WAGE, IPCA or USD_BRL
   claimed_value: number;
+  /** IPCA only: month named in the text (1 to 12) and its year when written. */
+  period?: { month: number; year: number | null } | null;
   /** Data source the text itself names for this number, as written, or null. */
   cited_source?: string | null;
 }
@@ -53,10 +63,41 @@ export interface BrCheckedClaim extends BrClaim {
 /** Free brapi plan: 1,000 requests a month. At most this many tickers per report; the rest are listed, not checked. */
 export const BR_MAX_ASSETS = 10;
 
-export const BR_TOLERANCE = { selic_pp: 0.005, weekly_change_pp: 0.15, index_points_rel: 0.001, minimum_wage_brl: 0.5 };
+export const BR_TOLERANCE = { selic_pp: 0.005, weekly_change_pp: 0.15, index_points_rel: 0.001, minimum_wage_brl: 0.5, ipca_pp: 0.005, usd_brl_rel: 0.02 };
 
 /** Assets read from the Banco Central SGS (no brapi quota). */
-const SGS_ASSETS = ["SELIC", "MINIMUM_WAGE"];
+const SGS_ASSETS = ["SELIC", "MINIMUM_WAGE", "IPCA", "USD_BRL"];
+
+const MONTHS = ["janeiro", "fevereiro", "mar[cç]o", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const MONTH_RE = new RegExp(`(?<![\\p{L}])(${MONTHS.join("|")})(?:\\s+(?:de\\s+)?(\\d{4}))?(?![\\p{L}])`, "iu");
+const IPCA_WORD = /(?<![\p{L}])(?:IPCA|infla[cç][aã]o)(?![\p{L}])/iu;
+const TWELVE = /(?:12|doze)\s+meses|em\s+um\s+ano/iu;
+/** Target, ceiling, survey and expectation numbers are not the measured IPCA. */
+const NOT_MEASURED = /(?<![\p{L}])(?:meta|teto|piso|centro|banda|Focus|IPCA\+|IPCA \+)(?![\p{L}])/iu;
+const IPCA_PCT = /(-?\d{1,2}(?:,\d{1,2})?)\s*%/;
+const DOLLAR = /(?<![\p{L}])d[oó]lar(?:es)?(?![\p{L}])/iu;
+const DOLLAR_BRL = /R\$\s?(\d{1,2},\d{2,4})(?!\d)/;
+
+/** IPCA and US dollar claims of one sentence; clauses ("..., e o IPCA de novembro foi de 0,39%") are read one by one. */
+function ipcaAndDollar(s: string): BrClaim[] {
+  const out: BrClaim[] = [];
+  if (NOT_IN_FORCE.test(s)) return out;
+  for (const clause of s.split(/;\s*|,\s*(?=e\s|enquanto\s)|\s+e\s+(?=(?:o|a)\s+(?:IPCA|infla))/iu)) {
+    const pct = IPCA_PCT.exec(clause);
+    if (IPCA_WORD.test(clause) && pct && !NOT_MEASURED.test(clause)) {
+      const m = MONTH_RE.exec(clause);
+      const period = m ? { month: MONTHS.findIndex((p) => new RegExp(`^${p}$`, "iu").test(m[1])) + 1, year: m[2] ? Number(m[2]) : null } : null;
+      if (TWELVE.test(clause)) out.push({ quote: s, metric: "ipca_12m", asset: "IPCA", claimed_value: num(pct[1]), period, cited_source: citedSourceIn(s) });
+      else if (period) out.push({ quote: s, metric: "ipca_month", asset: "IPCA", claimed_value: num(pct[1]), period, cited_source: citedSourceIn(s) });
+    }
+  }
+  const brl = DOLLAR_BRL.exec(s);
+  if (DOLLAR.test(s) && brl && !/turismo/i.test(s)) {
+    const v = num(brl[1]);
+    if (v >= 1 && v <= 20) out.push({ quote: s, metric: "usd_brl", asset: "USD_BRL", claimed_value: v, cited_source: citedSourceIn(s) });
+  }
+  return out;
+}
 /** "salário mínimo ... R$ 1.621" or "R$ 1.621 ... salário mínimo" in one sentence. */
 const MIN_WAGE = /sal[aá]rio[- ]m[ií]nimo[^.!?]{0,80}?R\$\s?(\d{1,2}\.\d{3}(?:,\d{2})?)|R\$\s?(\d{1,2}\.\d{3}(?:,\d{2})?)[^.!?]{0,60}?sal[aá]rio[- ]m[ií]nimo/i;
 /** Future or proposed values are predictions, not facts about the publication month. */
@@ -120,6 +161,7 @@ export function findBrClaims(text: string): BrClaim[] {
     for (const s of line.split(/(?<=[.!?])\s+/)) {
       const selic = /Selic[^.%]{0,60}?(\d{1,2},\d{1,2})\s*%/i.exec(s);
       if (selic && !/\b(deve|pode|projeç|expectativ|estima)\w*/i.test(s)) out.push({ quote: s, metric: "selic_target", asset: "SELIC", claimed_value: num(selic[1]), cited_source: citedSourceIn(s) });
+      out.push(...ipcaAndDollar(s));
       const wage = MIN_WAGE.exec(s);
       if (wage && !NOT_IN_FORCE.test(s)) out.push({ quote: s, metric: "minimum_wage", asset: "MINIMUM_WAGE", claimed_value: num(wage[1] ?? wage[2]), cited_source: citedSourceIn(s) });
       if (/ibovespa/i.test(s) && /semana/i.test(s)) {
@@ -173,6 +215,9 @@ const REASONS: Record<BrMetric, string[]> = {
   index_points: ["The number may have been typed wrong in the text.", "The text may quote an intraday value instead of the close."],
   selic_target: ["The text may refer to another date or to the Selic effective rate instead of the target."],
   minimum_wage: ["The text may refer to another year's minimum wage.", "The text may quote a regional (state) minimum wage instead of the national one."],
+  ipca_12m: ["The text may refer to an earlier or later month.", "The text may quote another index (IPCA-15, IGP-M, INPC)."],
+  ipca_month: ["The text may refer to another year.", "The text may quote another index (IPCA-15, IGP-M, INPC)."],
+  usd_brl: ["The text may quote the closing or intraday commercial rate, while PTAX is the day's reference average.", "The text may refer to another day."],
 };
 
 const REASONS_PT: Record<BrMetric, string[]> = {
@@ -185,6 +230,9 @@ const REASONS_PT: Record<BrMetric, string[]> = {
   index_points: ["O número pode ter sido digitado errado no texto.", "O texto pode citar um valor intradiário em vez do fechamento."],
   selic_target: ["O texto pode se referir a outra data ou à Selic efetiva em vez da meta."],
   minimum_wage: ["O texto pode se referir ao salário mínimo de outro ano.", "O texto pode citar um piso regional (estadual) em vez do salário mínimo nacional."],
+  ipca_12m: ["O texto pode se referir a um mês anterior ou posterior.", "O texto pode citar outro índice (IPCA-15, IGP-M, INPC)."],
+  ipca_month: ["O texto pode se referir a outro ano.", "O texto pode citar outro índice (IPCA-15, IGP-M, INPC)."],
+  usd_brl: ["O texto pode citar o dólar comercial de fechamento ou do meio do dia, e a PTAX é a média de referência do dia.", "O texto pode se referir a outro dia."],
 };
 
 /** Verdict outside tolerance: "differs_from_cited_source" when the text names its source, else "inaccurate". */
@@ -208,10 +256,12 @@ export function divergenceText(d: BrDivergence, lang: ReportLang = "en"): string
     return `${who} ${t(`${d.our_source} gives ${brl(d.our_value)}, a difference of ${brl(Math.abs(d.difference))} (tolerance ${brl(d.tolerance)}).`, `${d.our_source} dá ${brl(d.our_value)}, diferença de ${brl(Math.abs(d.difference))} (tolerância ${brl(d.tolerance)}).`)} ${hyp} ${d.possible_reasons_hypothesis.join(" ")}`;
   }
   const u = d.unit === "pp" ? "%" : d.unit === "points" ? t(" points", " pontos") : t("% a year", "% ao ano");
-  const diff = d.unit === "pp" ? t(`${Math.abs(d.difference)} percentage point(s)`, `${Math.abs(d.difference)} ponto(s) percentual(is)`) : `${Math.abs(d.difference)}${u}`;
-  const who = d.cited_source ? t(`The text cites ${d.cited_source}: ${d.text_value}${u}.`, `O texto cita ${d.cited_source}: ${d.text_value}${u}.`) : t(`The text says ${d.text_value}${u}.`, `O texto diz ${d.text_value}${u}.`);
-  const rounding = d.rounding_range ? t(` Price rounding alone allows ${d.rounding_range[0]}% to ${d.rounding_range[1]}%.`, ` Só o arredondamento dos preços permite de ${d.rounding_range[0]}% a ${d.rounding_range[1]}%.`) : "";
-  return `${who} ${t(`${d.our_source} gives ${d.our_value}${u}, a difference of ${diff} (tolerance ${d.tolerance}).`, `${d.our_source} dá ${d.our_value}${u}, diferença de ${diff} (tolerância ${d.tolerance}).`)}${rounding} ${hyp} ${d.possible_reasons_hypothesis.join(" ")}`;
+  // Numbers in the language of the report (14/12/2026: "0,9%" in a Portuguese report, not "0.9%").
+  const n = (v: number) => v.toLocaleString(lang === "pt" ? "pt-BR" : "en-US", { maximumFractionDigits: 4 });
+  const diff = d.unit === "pp" ? t(`${n(Math.abs(d.difference))} percentage point(s)`, `${n(Math.abs(d.difference))} ponto(s) percentual(is)`) : `${n(Math.abs(d.difference))}${u}`;
+  const who = d.cited_source ? t(`The text cites ${d.cited_source}: ${n(d.text_value)}${u}.`, `O texto cita ${d.cited_source}: ${n(d.text_value)}${u}.`) : t(`The text says ${n(d.text_value)}${u}.`, `O texto diz ${n(d.text_value)}${u}.`);
+  const rounding = d.rounding_range ? t(` Price rounding alone allows ${n(d.rounding_range[0])}% to ${n(d.rounding_range[1])}%.`, ` Só o arredondamento dos preços permite de ${n(d.rounding_range[0])}% a ${n(d.rounding_range[1])}%.`) : "";
+  return `${who} ${t(`${d.our_source} gives ${n(d.our_value)}${u}, a difference of ${diff} (tolerance ${n(d.tolerance)}).`, `${d.our_source} dá ${n(d.our_value)}${u}, diferença de ${diff} (tolerância ${n(d.tolerance)}).`)}${rounding} ${hyp} ${d.possible_reasons_hypothesis.join(" ")}`;
 }
 
 interface Deps {
@@ -266,6 +316,22 @@ export async function checkBrClaims(claims: BrClaim[], publishedAt: string | nul
         }
         continue;
       }
+      if (c.metric === "ipca_12m" || c.metric === "ipca_month") {
+        out.push(await checkIpca(c, day, sgs, lang));
+        continue;
+      }
+      if (c.metric === "usd_brl") {
+        const rows = await sgs(PTAX_SELL_SERIES, addDays(day, -7), day);
+        const r = rows.filter((x) => x.date <= day).at(-1);
+        if (!r) out.push({ ...base, verdict: "inconclusive", detail: t("No PTAX rate in the 7 days before the publication.", "Sem cotação PTAX nos 7 dias antes da publicação."), data_source: BCB_ATTRIBUTION });
+        else {
+          const tol = round2(r.value * BR_TOLERANCE.usd_brl_rel);
+          const ok = Math.abs(c.claimed_value - r.value) <= tol;
+          const brl = (v: number) => `R$ ${v.toLocaleString(lang === "pt" ? "pt-BR" : "en", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+          out.push({ ...base, source_value: r.value, ...(ok ? { verdict: "confirmed" as const } : divergent(c, r.value, "BRL", tol, BCB_ATTRIBUTION, null, lang)), detail: t(`US dollar PTAX selling rate on ${r.date}: ${brl(r.value)} (series ${PTAX_SELL_SERIES}). PTAX is the day's reference average, so a closing quote can differ a little.`, `Dólar PTAX de venda em ${r.date}: ${brl(r.value)} (série ${PTAX_SELL_SERIES}). A PTAX é a média de referência do dia, então a cotação de fechamento pode diferir um pouco.`), data_source: BCB_ATTRIBUTION });
+        }
+        continue;
+      }
       const cl = await closesOf(c.asset);
       if (c.metric === "index_points") {
         const last = cl.filter((x) => x.date <= day).at(-1);
@@ -295,4 +361,37 @@ export async function checkBrClaims(claims: BrClaim[], publishedAt: string | nul
     }
   }
   return out;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** IPCA: the named month, or the last two months published up to the publication day (we do not know which one the text used). */
+async function checkIpca(c: BrClaim, day: string, sgs: typeof sgsSeries, lang: ReportLang): Promise<BrCheckedClaim> {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
+  const code = c.metric === "ipca_12m" ? IPCA_12M_SERIES : IPCA_MONTH_SERIES;
+  const base = { ...c, source_value: null, evidence_strength: "concludes" as const, data_source: BCB_ATTRIBUTION };
+  let ym: string | null = null;
+  if (c.period) {
+    const pubY = Number(day.slice(0, 4));
+    const year = c.period.year ?? (c.period.month > Number(day.slice(5, 7)) ? pubY - 1 : pubY);
+    ym = `${year}-${pad2(c.period.month)}`;
+  }
+  const rows = ym ? await sgs(code, `${ym}-01`, `${ym}-01`) : await sgs(code, addDays(day, -75), day);
+  const candidates = ym ? rows.filter((r) => r.date.slice(0, 7) === ym) : rows.filter((r) => r.date <= day).slice(-2);
+  if (candidates.length === 0) return { ...base, verdict: "inconclusive", detail: t("No IPCA record for this period yet.", "Ainda não há registro do IPCA para este período.") };
+  // Rounding of the text counts: "4,5%" covers 4,45 to 4,55.
+  const raw = IPCA_PCT.exec(c.quote) ? String(c.claimed_value) : "";
+  const decimals = raw.includes(".") ? raw.split(".")[1].length : 0;
+  const tol = round2(0.5 * 10 ** -decimals + BR_TOLERANCE.ipca_pp);
+  const hit = candidates.find((r) => Math.abs(r.value - c.claimed_value) <= tol);
+  const shown = hit ?? candidates.at(-1)!;
+  const label = (r: { date: string; value: number }) => `${r.date.slice(5, 7)}/${r.date.slice(0, 4)}: ${r.value.toLocaleString(lang === "pt" ? "pt-BR" : "en")}%`;
+  const name = c.metric === "ipca_12m" ? t("IPCA over 12 months", "IPCA em 12 meses") : t("monthly IPCA", "IPCA do mês");
+  const list = (hit ? [hit] : candidates).map(label).join(t(" and ", " e "));
+  return {
+    ...base,
+    source_value: shown.value,
+    ...(hit ? { verdict: "confirmed" as const } : divergent(c, shown.value, "pp", tol, BCB_ATTRIBUTION, null, lang)),
+    detail: t(`${name} in ${list} (IBGE, series ${code}).`, `${name} em ${list} (IBGE, série ${code}).`),
+  };
 }

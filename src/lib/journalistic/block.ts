@@ -12,7 +12,7 @@
 import type { AttributedStatement, FactStatement } from "../provenance/statements";
 import type { CitedSource } from "../provenance/sources";
 import { findAttribution } from "../text/attribution";
-import type { BrCheckedClaim } from "../market-br/check";
+import { isOfficialBrMetric, type BrCheckedClaim } from "../market-br/check";
 import { tr, type ReportLang } from "../lang";
 
 export interface JournalisticFact {
@@ -73,19 +73,24 @@ const NOT_RUN_PT = [
 ];
 
 
-const brMetricName: Record<string, string> = { selic_target: "Selic target", minimum_wage: "national minimum wage", weekly_change_pct: "weekly change", index_points: "Ibovespa points" };
+const brMetricName: Record<string, string> = { selic_target: "Selic target", minimum_wage: "national minimum wage", weekly_change_pct: "weekly change", index_points: "Ibovespa points", ipca_12m: "IPCA over 12 months", ipca_month: "monthly IPCA", usd_brl: "US dollar PTAX" };
 
 /** CF3 + CF4 for one fact from the Brazilian market checks of the same sentence. Only SGS records count (weight 1). */
-const brMetricNamePt: Record<string, string> = { selic_target: "meta Selic", minimum_wage: "salário mínimo nacional", weekly_change_pct: "variação semanal", index_points: "pontos do Ibovespa" };
+const brMetricNamePt: Record<string, string> = { selic_target: "meta Selic", minimum_wage: "salário mínimo nacional", weekly_change_pct: "variação semanal", index_points: "pontos do Ibovespa", ipca_12m: "IPCA em 12 meses", ipca_month: "IPCA do mês", usd_brl: "dólar PTAX" };
 
 function verdictFrom(quote: string, br: BrCheckedClaim[], lang: ReportLang = "en"): { verdict: Cf4Verdict; evidence: Cf3Evidence[]; note: string | null } {
   const t = (en: string, pt: string) => tr(lang, en, pt);
-  const hit = br.find((c) => (c.metric === "selic_target" || c.metric === "minimum_wage") && (quote.includes(c.quote) || c.quote.includes(quote)));
+  // One sentence can hold two official numbers (IPCA over 12 months and in the month, 14/12/2026):
+  // every record is evidence, and the verdict follows the weakest one (a wrong number is never hidden).
+  const ORDER = ["inaccurate", "differs_from_cited_source", "inconclusive", "not_checked", "confirmed"];
+  const hits = br
+    .filter((c) => isOfficialBrMetric(c.metric) && (quote.includes(c.quote) || c.quote.includes(quote)))
+    .sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict));
+  const hit = hits[0];
   if (!hit) return { verdict: "insufficient_evidence", evidence: [], note: null };
-  const evidence: Cf3Evidence[] =
-    hit.source_value === null
-      ? []
-      : [{ source: hit.data_source, record: (lang === "pt" ? brMetricNamePt : brMetricName)[hit.metric], value: hit.source_value, weight: 1, position: "before", detail: hit.detail }];
+  const evidence: Cf3Evidence[] = hits
+    .filter((h) => h.source_value !== null)
+    .map((h) => ({ source: h.data_source, record: (lang === "pt" ? brMetricNamePt : brMetricName)[h.metric], value: h.source_value as number, weight: 1, position: "before", detail: h.detail }));
   const v: Cf4Verdict =
     hit.verdict === "confirmed" ? "supported" : hit.verdict === "inaccurate" ? "refuted" : hit.verdict === "differs_from_cited_source" ? "conflicting_evidence_or_cherry_picking" : "insufficient_evidence";
   const note =
@@ -102,13 +107,13 @@ function verdictFrom(quote: string, br: BrCheckedClaim[], lang: ReportLang = "en
 
 export function journalisticBlock(facts: FactStatement[], attributed: AttributedStatement[], links: CitedSource[], br: BrCheckedClaim[] = [], lang: ReportLang = "en"): JournalisticBlock {
   const t = (en: string, pt: string) => tr(lang, en, pt);
-  // Statements with an official record (Selic, minimum wage) come first: CF1 ranks facts with a number
+  // Statements with an official record (Selic, minimum wage, IPCA) come first: CF1 ranks facts with a number
   // that can be checked in a source above the others. A sentence the statements call missed is added.
-  const official = br.filter((c) => c.metric === "selic_target" || c.metric === "minimum_wage");
+  const official = br.filter((c) => isOfficialBrMetric(c.metric));
   const covers = (q: string, c: BrCheckedClaim) => q.includes(c.quote) || c.quote.includes(q);
   const ranked = [
     ...facts.filter((f) => official.some((c) => covers(f.quote, c))),
-    ...official.filter((c) => !facts.some((f) => covers(f.quote, c))).map((c) => ({ quote: c.quote, kind: "number" }) as FactStatement),
+    ...[...new Set(official.filter((c) => !facts.some((f) => covers(f.quote, c))).map((c) => c.quote))].map((quote) => ({ quote, kind: "number" }) as FactStatement),
     ...facts.filter((f) => !official.some((c) => covers(f.quote, c))),
   ];
   const list = ranked.slice(0, 5).map((f, i) => {

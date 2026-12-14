@@ -20,7 +20,7 @@ import { detectLang, type ReportLang } from "../lang";
 import { blocksLabel, defaultBlocks, planBlocks, reputationalBlock, synthesis, type BlockConfig, type BlockName, type BlockPlan, type ReputationalBlock } from "./blocks";
 import { outletOf } from "./store";
 import { trackRecord, type TrackRecord } from "./track-record";
-import { checkBrClaims, findBrClaims, type BrCheckedClaim } from "../market-br/check";
+import { checkBrClaims, findBrClaims, isOfficialBrMetric, type BrCheckedClaim } from "../market-br/check";
 import type { PostReport } from "../post/check";
 
 export const REPORT_VERSION = "damma-claimcheck-v1";
@@ -345,7 +345,7 @@ export async function buildReport(
   // Journalistic block: general facts that are not already market claims of the News block.
   // Selic and minimum wage stay: they are facts with an official record, the base of CF3 and CF4 (14/12/2026).
   const st = provenance.authorship.statements;
-  const official = (m: string) => m === "selic_target" || m === "minimum_wage";
+  const official = isOfficialBrMetric;
   const postPart = post ? postChecks(post, plan.news.run ? articleClaims.map((c) => c.quote) : []) : null;
   const postQuotes = postPart ? [...postPart.stock_claims, ...postPart.br_bonds, ...postPart.market_claims].map((c) => c.quote) : [];
   const marketQuotes = [...postQuotes, ...(plan.news.run ? articleClaims.map((c) => c.quote) : []), ...(plan.br_market.run ? brClaims.filter((c) => !official(c.metric)).map((c) => c.quote) : [])];

@@ -51,8 +51,8 @@ export function planBlocks(
     br_market: off("br_market")
       ? switched
       : (facts.brClaims ?? 0) > 0
-        ? { run: true, reason: t("the text has B3 stock, Ibovespa, Selic or minimum wage numbers", "o texto tem números de ações da B3, Ibovespa, Selic ou salário mínimo") }
-        : { run: false, reason: t("no B3 stock, Ibovespa, Selic or minimum wage numbers in the text", "o texto não tem números de ações da B3, Ibovespa, Selic nem salário mínimo") },
+        ? { run: true, reason: t("the text has B3 stock, Ibovespa, Selic, minimum wage, IPCA or US dollar numbers", "o texto tem números de ações da B3, Ibovespa, Selic, salário mínimo, IPCA ou dólar") }
+        : { run: false, reason: t("no B3 stock, Ibovespa, Selic, minimum wage, IPCA or US dollar numbers in the text", "o texto não tem números de ações da B3, Ibovespa, Selic, salário mínimo, IPCA nem dólar") },
     reputational: off("reputational")
       ? switched
       : facts.outlet || facts.author
@@ -108,8 +108,8 @@ export function synthesis(
     const b = r.br_market;
     lines.push(
       t(
-        `Brazilian market block: ${b.checked} number(s) on B3 stocks, Ibovespa, Selic or minimum wage checked against brapi.dev and Banco Central data, ${b.confirmed} confirmed, ${b.inaccurate} inaccurate, ${b.differs} differ from the source the text cites, the rest inconclusive.${b.not_checked ? ` ${b.not_checked} more number(s) were not checked (limit of assets per report on the free data plan).` : ""}`,
-        `Bloco de mercado brasileiro: ${b.checked} número(s) de ações da B3, Ibovespa, Selic ou salário mínimo conferido(s) com dados da brapi.dev e do Banco Central, ${b.confirmed} confirmado(s), ${b.inaccurate} impreciso(s), ${b.differs} diferente(s) da fonte que o texto cita, o resto inconclusivo.${b.not_checked ? ` Mais ${b.not_checked} número(s) não foram checados (limite de ativos por laudo no plano gratuito).` : ""}`,
+        `Brazilian market block: ${b.checked} number(s) on B3 stocks, Ibovespa, Selic, minimum wage, IPCA or US dollar checked against brapi.dev and Banco Central data, ${b.confirmed} confirmed, ${b.inaccurate} inaccurate, ${b.differs} differ from the source the text cites, the rest inconclusive.${b.not_checked ? ` ${b.not_checked} more number(s) were not checked (limit of assets per report on the free data plan).` : ""}`,
+        `Bloco de mercado brasileiro: ${b.checked} número(s) de ações da B3, Ibovespa, Selic, salário mínimo, IPCA ou dólar conferido(s) com dados da brapi.dev e do Banco Central, ${b.confirmed} confirmado(s), ${b.inaccurate} impreciso(s), ${b.differs} diferente(s) da fonte que o texto cita, o resto inconclusivo.${b.not_checked ? ` Mais ${b.not_checked} número(s) não foram checados (limite de ativos por laudo no plano gratuito).` : ""}`,
       ),
     );
   }
