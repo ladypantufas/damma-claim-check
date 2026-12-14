@@ -11,6 +11,8 @@ import type { StoredReport } from "@/lib/report/build";
 import { divergenceText } from "@/lib/market-br/check";
 import RegisterPanel from "@/components/RegisterPanel";
 import { DammaLogo } from "@/components/DammaLogo";
+import ReportNav from "@/components/ReportNav";
+import { reportTitle } from "@/lib/history";
 
 type Report = StoredReport["report"];
 type CheckedClaim = Report["steps"]["step5_cross_check"]["claims"][number];
@@ -165,6 +167,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
         <header className="flex flex-col gap-2">
           <DammaLogo />
+          <ReportNav entry={{ id, kind: "article", title: reportTitle(r.input.article_url, r.input.text), checked_at: r.created_at }} />
           <h1 className="text-3xl font-semibold">Claim check report</h1>
           <p className="text-ink-soft">
             This report checks the market numbers in a text against CoinGecko data at the time it was published. It

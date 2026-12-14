@@ -34,7 +34,10 @@ export default function Home() {
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-6 py-12">
         <header className="flex flex-col gap-3">
-          <DammaLogo />
+          <div className="flex items-center justify-between gap-4">
+            <DammaLogo />
+            <Link href="/reports" className="rounded-full border border-line bg-card px-4 py-1.5 text-sm">My reports</Link>
+          </div>
           <h1 className="text-4xl font-semibold leading-tight">
             Verified news for the Solana tokens you watch.
           </h1>
