@@ -26,8 +26,7 @@ export default function ReportsPage() {
           <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
             <p className="text-ink-soft">No reports yet.</p>
             <div className="flex flex-wrap gap-3 text-sm">
-              <Link href="/check" className="rounded-full bg-accent px-4 py-1.5 font-medium text-white">Check a text</Link>
-              <Link href="/post" className="rounded-full border border-line px-4 py-1.5">Check a post</Link>
+              <Link href="/damma" className="rounded-full bg-accent px-4 py-1.5 font-medium text-white">New check</Link>
             </div>
           </section>
         ) : (

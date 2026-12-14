@@ -17,7 +17,8 @@ export const checkPostText = (text: string, author: string | null) =>
 export interface LinkCheck { report_id: string; title: string | null; site: string | null; claims: number }
 
 /** Read a link and build the full report, with the claims exactly as DAMMA extracted them. */
-export async function checkLink(url: string, author: string | null = null): Promise<LinkCheck> {
+/** withAuthors false = content only: the reputational block (outlet and author record) is switched off. */
+export async function checkLink(url: string, author: string | null = null, withAuthors = true): Promise<LinkCheck> {
   const article = await call<{ text: string; title: string | null; site_name: string | null; published_at: string | null; final_url: string | null }>("/api/article", { url });
   const extracted = await call<{ claims: unknown[] }>("/api/extract", { text: article.text });
   const report = await call<{ report_id: string }>("/api/report", {
@@ -27,6 +28,7 @@ export async function checkLink(url: string, author: string | null = null): Prom
     published_at: article.published_at,
     article_url: url,
     text_source: "link",
+    ...(withAuthors ? {} : { blocks: { reputational: false } }),
   });
   return { report_id: report.report_id, title: article.title, site: article.site_name, claims: extracted.claims.length };
 }

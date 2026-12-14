@@ -10,14 +10,9 @@ const sections = [
     href: "/wallet",
   },
   {
-    title: "Check a text",
-    body: "Paste any text in English or Portuguese and get a report on its numeric market claims.",
-    href: "/check",
-  },
-  {
-    title: "Check a post",
-    body: "Paste a post you saw (stocks, insider trades, crypto) and see what holds up against the SEC, market data and CoinGecko.",
-    href: "/post",
+    title: "Check content",
+    body: "Paste a link, an article or a post you saw. Check the content alone, or the content and its authors, and get a report.",
+    href: "/damma",
   },
   {
     title: "Watchlist",

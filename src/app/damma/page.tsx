@@ -13,6 +13,7 @@ import { DammaLogo } from "@/components/DammaLogo";
 export default function DammaAccount() {
   const [ids, setIds] = useState<{ post: string | null; report: string | null }>({ post: null, report: null });
   const [input, setInput] = useState("");
+  const [author, setAuthor] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -22,17 +23,18 @@ export default function DammaAccount() {
     queueMicrotask(() => setIds({ post: q.get("post"), report: q.get("report") }));
   }, []);
 
-  async function run() {
+  // Two ways in (Bianca, 14/12/2026): content only, or content and authors. Both go straight to the report.
+  async function run(withAuthors: boolean) {
     const value = input.trim();
     if (!value) return;
     setBusy(true);
     setError(null);
     try {
       if (/^https?:\/\/\S+$/i.test(value)) {
-        const r = await checkLink(value);
+        const r = await checkLink(value, withAuthors ? handle() : null, withAuthors);
         router.push(`/report/${r.report_id}`);
       } else {
-        const r = await checkPostText(value, null);
+        const r = await checkPostText(value, withAuthors ? handle() : null);
         if (!r.saved) throw new Error("The check ran but could not be saved. Try again on the Check a post page.");
         router.push(`/post?id=${r.report_id}`);
       }
@@ -40,6 +42,11 @@ export default function DammaAccount() {
       setError((e as Error).message);
       setBusy(false);
     }
+  }
+
+  function handle() {
+    const a = author.trim().replace(/^@/, "");
+    return a ? `@${a}` : null;
   }
 
   const hasCheck = ids.post || ids.report;
@@ -65,13 +72,18 @@ export default function DammaAccount() {
         <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
           <h2 className="text-lg font-semibold">New check</h2>
           <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={3} maxLength={3000} placeholder="Paste a news link (https://…) or the text of a post" className="w-full rounded-lg border border-line p-3 text-sm" />
-          <button onClick={run} disabled={busy || !input.trim()} className="self-start rounded-full bg-accent px-5 py-2 font-medium text-white disabled:opacity-50">
-            {busy ? "Checking…" : "Check with DAMMA"}
-          </button>
+          <input value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={80} placeholder="Author or account, optional (e.g. @handle)" className="rounded-lg border border-line bg-background p-3 text-sm" />
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => run(false)} disabled={busy || !input.trim()} className="rounded-full border border-accent px-5 py-2 font-medium text-accent disabled:opacity-50">
+              Check content
+            </button>
+            <button onClick={() => run(true)} disabled={busy || !input.trim()} className="rounded-full bg-accent px-5 py-2 font-medium text-white disabled:opacity-50">
+              Check content and authors
+            </button>
+          </div>
+          {busy && <p className="text-sm text-ink-soft">Checking… this can take up to a minute.</p>}
+          <p className="text-xs text-ink-soft">Content: the numbers and facts in the text. Authors: also who published it, the outlet and their past checks.</p>
           {error && <p className="text-sm text-warn">{error}</p>}
-          <p className="text-xs text-ink-soft">
-            Want to review each claim before the report? Use <Link href="/check" className="underline">Check a text</Link> or <Link href="/post" className="underline">Check a post</Link>.
-          </p>
         </section>
 
       </main>
