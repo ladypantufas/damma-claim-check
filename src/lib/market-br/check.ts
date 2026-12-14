@@ -2,23 +2,25 @@
 // language model, three kinds of numbers in the text and checks them against public data:
 // 1. Selic target ("Selic em 13,75%") against Banco Central SGS 432 on the publication date;
 // 2. weekly % change of a B3 ticker (sentence or table under a "semana" header) against brapi;
-// 3. Ibovespa weekly % change and closing points against brapi (^BVSP).
+// 3. Ibovespa weekly % change and closing points against brapi (^BVSP);
+// 4. minimum wage in R$ ("salário mínimo de R$ 1.621") against Banco Central SGS 1619 in the
+//    publication month (added 14/12/2026). An official record of the act itself: weight 1 in CF3.
 // Weekly change = last close of the publication week vs. last close before that week's Monday.
 // A wrong sign or a value outside tolerance is "inaccurate"; missing data is "inconclusive".
 // When the text names its own data source for that number ("Fonte: Investing", "segundo a B3"),
 // a value outside tolerance is "differs_from_cited_source" instead (approved 12/12/2026): we cannot
 // say the text is wrong, only that our source differs. The report explains what diverges.
 
-import { BCB_ATTRIBUTION, BRAPI_ATTRIBUTION, dailyCloses, SELIC_TARGET_SERIES, sgsSeries, type DailyClose } from "./sources";
+import { BCB_ATTRIBUTION, BRAPI_ATTRIBUTION, dailyCloses, MINIMUM_WAGE_SERIES, SELIC_TARGET_SERIES, sgsSeries, type DailyClose } from "./sources";
 
-export type BrMetric = "selic_target" | "weekly_change_pct" | "index_points";
+export type BrMetric = "selic_target" | "weekly_change_pct" | "index_points" | "minimum_wage";
 /** "not_checked": left out on purpose (limit of assets per report), not a failure of the method (F21, 13/12/2026). */
 export type BrVerdict = "confirmed" | "inaccurate" | "differs_from_cited_source" | "inconclusive" | "not_checked";
 
 export interface BrClaim {
   quote: string;
   metric: BrMetric;
-  asset: string; // ticker, ^BVSP or SELIC
+  asset: string; // ticker, ^BVSP, SELIC or MINIMUM_WAGE
   claimed_value: number;
   /** Data source the text itself names for this number, as written, or null. */
   cited_source?: string | null;
@@ -29,7 +31,7 @@ export interface BrDivergence {
   text_value: number;
   our_value: number;
   difference: number;
-  unit: "pp" | "points" | "% a year";
+  unit: "pp" | "points" | "% a year" | "BRL";
   tolerance: number;
   cited_source: string | null;
   our_source: string;
@@ -50,7 +52,14 @@ export interface BrCheckedClaim extends BrClaim {
 /** Free brapi plan: 1,000 requests a month. At most this many tickers per report; the rest are listed, not checked. */
 export const BR_MAX_ASSETS = 10;
 
-export const BR_TOLERANCE = { selic_pp: 0.005, weekly_change_pp: 0.15, index_points_rel: 0.001 };
+export const BR_TOLERANCE = { selic_pp: 0.005, weekly_change_pp: 0.15, index_points_rel: 0.001, minimum_wage_brl: 0.5 };
+
+/** Assets read from the Banco Central SGS (no brapi quota). */
+const SGS_ASSETS = ["SELIC", "MINIMUM_WAGE"];
+/** "salário mínimo ... R$ 1.621" or "R$ 1.621 ... salário mínimo" in one sentence. */
+const MIN_WAGE = /sal[aá]rio[- ]m[ií]nimo[^.!?]{0,80}?R\$\s?(\d{1,2}\.\d{3}(?:,\d{2})?)|R\$\s?(\d{1,2}\.\d{3}(?:,\d{2})?)[^.!?]{0,60}?sal[aá]rio[- ]m[ií]nimo/i;
+/** Future or proposed values are predictions, not facts about the publication month. */
+const NOT_IN_FORCE = /(?<![\p{L}])(?:deve|dever[aá]|pode|poder[aá]|ser[aá]|vai|ir[aá]|proj\p{L}*|previs\p{L}*|previst\p{L}*|propost\p{L}*|estima\p{L}*|expectativ\p{L}*|pretende|planej\p{L}*|or[cç]amento|PLOA|LDO)(?![\p{L}])/iu;
 
 const num = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
 const TICKER = /\b([A-Z]{4}(?:3|4|5|6|11))\b/g;
@@ -110,6 +119,8 @@ export function findBrClaims(text: string): BrClaim[] {
     for (const s of line.split(/(?<=[.!?])\s+/)) {
       const selic = /Selic[^.%]{0,60}?(\d{1,2},\d{1,2})\s*%/i.exec(s);
       if (selic && !/\b(deve|pode|projeç|expectativ|estima)\w*/i.test(s)) out.push({ quote: s, metric: "selic_target", asset: "SELIC", claimed_value: num(selic[1]), cited_source: citedSourceIn(s) });
+      const wage = MIN_WAGE.exec(s);
+      if (wage && !NOT_IN_FORCE.test(s)) out.push({ quote: s, metric: "minimum_wage", asset: "MINIMUM_WAGE", claimed_value: num(wage[1] ?? wage[2]), cited_source: citedSourceIn(s) });
       if (/ibovespa/i.test(s) && /semana/i.test(s)) {
         const p = PCT.exec(s);
         if (p) out.push({ quote: s, metric: "weekly_change_pct", asset: "^BVSP", claimed_value: Math.abs(num(p[1])) * (FALL.test(s) || num(p[1]) < 0 ? -1 : 1), cited_source: citedSourceIn(s) });
@@ -160,6 +171,7 @@ const REASONS: Record<BrMetric, string[]> = {
   ],
   index_points: ["The number may have been typed wrong in the text.", "The text may quote an intraday value instead of the close."],
   selic_target: ["The text may refer to another date or to the Selic effective rate instead of the target."],
+  minimum_wage: ["The text may refer to another year's minimum wage.", "The text may quote a regional (state) minimum wage instead of the national one."],
 };
 
 /** Verdict outside tolerance: "differs_from_cited_source" when the text names its source, else "inaccurate". */
@@ -175,6 +187,11 @@ function divergent(c: BrClaim, our: number, unit: BrDivergence["unit"], toleranc
 
 /** One plain sentence on what diverges, for the report page. */
 export function divergenceText(d: BrDivergence): string {
+  if (d.unit === "BRL") {
+    const brl = (v: number) => `R$ ${v.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const who = d.cited_source ? `The text cites ${d.cited_source}: ${brl(d.text_value)}.` : `The text says ${brl(d.text_value)}.`;
+    return `${who} ${d.our_source} gives ${brl(d.our_value)}, a difference of ${brl(Math.abs(d.difference))} (tolerance ${brl(d.tolerance)}). Possible reasons (hypotheses, not checked): ${d.possible_reasons_hypothesis.join(" ")}`;
+  }
   const u = d.unit === "pp" ? "%" : d.unit === "points" ? " points" : "% a year";
   const diff = d.unit === "pp" ? `${Math.abs(d.difference)} percentage point(s)` : `${Math.abs(d.difference)}${u}`;
   const who = d.cited_source ? `The text cites ${d.cited_source}: ${d.text_value}${u}.` : `The text says ${d.text_value}${u}.`;
@@ -200,8 +217,9 @@ export async function checkBrClaims(claims: BrClaim[], publishedAt: string | nul
   const assets: string[] = [];
   for (const c of claims) {
     const base = { ...c, source_value: null, evidence_strength: "indicates" as const };
-    if (c.asset !== "SELIC" && !assets.includes(c.asset)) assets.push(c.asset);
-    if (c.asset !== "SELIC" && assets.indexOf(c.asset) >= BR_MAX_ASSETS) {
+    const sgsAsset = SGS_ASSETS.includes(c.asset);
+    if (!sgsAsset && !assets.includes(c.asset)) assets.push(c.asset);
+    if (!sgsAsset && assets.indexOf(c.asset) >= BR_MAX_ASSETS) {
       out.push({ ...base, verdict: "not_checked", detail: `Not checked: at most ${BR_MAX_ASSETS} assets per report on the free data plan.`, data_source: BRAPI_ATTRIBUTION });
       continue;
     }
@@ -217,6 +235,17 @@ export async function checkBrClaims(claims: BrClaim[], publishedAt: string | nul
         else {
           const ok = Math.abs(v - c.claimed_value) <= BR_TOLERANCE.selic_pp;
           out.push({ ...base, source_value: v, evidence_strength: "concludes", ...(ok ? { verdict: "confirmed" as const } : divergent(c, v, "% a year", BR_TOLERANCE.selic_pp, BCB_ATTRIBUTION, null)), detail: `Selic target on ${day}: ${v}% a year (series ${SELIC_TARGET_SERIES}).`, data_source: BCB_ATTRIBUTION });
+        }
+        continue;
+      }
+      if (c.metric === "minimum_wage") {
+        // Monthly series: the value dated the 1st of the publication month is the one in force that day.
+        const rows = await sgs(MINIMUM_WAGE_SERIES, addDays(day, -400), day);
+        const v = rows.filter((r) => r.date <= day).at(-1)?.value ?? null;
+        if (v === null) out.push({ ...base, verdict: "inconclusive", detail: "No minimum wage value found up to the publication date.", data_source: BCB_ATTRIBUTION });
+        else {
+          const ok = Math.abs(v - c.claimed_value) <= BR_TOLERANCE.minimum_wage_brl;
+          out.push({ ...base, source_value: v, evidence_strength: "concludes", ...(ok ? { verdict: "confirmed" as const } : divergent(c, v, "BRL", BR_TOLERANCE.minimum_wage_brl, BCB_ATTRIBUTION, null)), detail: `National minimum wage in force on ${day}: R$ ${v.toFixed(2)} (series ${MINIMUM_WAGE_SERIES}).`, data_source: BCB_ATTRIBUTION });
         }
         continue;
       }
@@ -245,7 +274,7 @@ export async function checkBrClaims(claims: BrClaim[], publishedAt: string | nul
         data_source: BRAPI_ATTRIBUTION,
       });
     } catch (e) {
-      out.push({ ...base, verdict: "inconclusive", detail: `Data source failed: ${(e as Error).message}.`, data_source: c.metric === "selic_target" ? BCB_ATTRIBUTION : BRAPI_ATTRIBUTION });
+      out.push({ ...base, verdict: "inconclusive", detail: `Data source failed: ${(e as Error).message}.`, data_source: SGS_ASSETS.includes(c.asset) ? BCB_ATTRIBUTION : BRAPI_ATTRIBUTION });
     }
   }
   return out;

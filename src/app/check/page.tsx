@@ -30,6 +30,10 @@ interface ExtractResponse {
   not_checkable?: { quote: string; reason: string }[];
   model: string;
   extracted_at: string;
+  blocks_preview?: {
+    br_numbers: { quote: string; metric: string }[];
+    compliance: { promotional: number; recommendations: number; conflict_of_interest: string };
+  };
   error?: string;
 }
 
@@ -237,16 +241,37 @@ export default function CheckPage() {
         {claims && (
           <section className="flex flex-col gap-4">
             <div className="flex items-baseline justify-between">
-              <h2 className="text-xl font-semibold">Review the claims ({claims.length})</h2>
+              <h2 className="text-xl font-semibold">Review the crypto market claims ({claims.length})</h2>
               {meta && <p className="font-mono text-xs text-ink-soft">Extracted by {meta.model}</p>}
             </div>
 
-            {claims.length === 0 && (
-              <p className="rounded-2xl border border-line bg-card p-5 text-ink-soft">
-                No numeric market claims found in this text.
-                {(meta?.not_checkable?.length ?? 0) > 0 && " You can still create the report: the statements below appear in it as opinions or predictions, never rated."}
-              </p>
-            )}
+            <div className="rounded-2xl border border-line bg-card p-5 text-sm">
+              <p className="font-medium">What the report will read</p>
+              <ul className="mt-2 flex flex-col gap-1">
+                <li>
+                  <span className="font-medium">News block:</span>{" "}
+                  {claims.length ? `${claims.length} crypto market number(s) to review below, checked against CoinGecko.` : "no crypto market number in this text."}
+                </li>
+                <li>
+                  <span className="font-medium">Journalistic block:</span> always runs. Up to 5 factual statements with the source the text gives
+                  {(meta?.blocks_preview?.br_numbers.filter((b) => b.metric === "selic_target" || b.metric === "minimum_wage").length ?? 0) > 0
+                    ? `; ${meta?.blocks_preview?.br_numbers.filter((b) => b.metric === "selic_target" || b.metric === "minimum_wage").length} with an official record (Selic or minimum wage) get a verdict.`
+                    : "; a verdict only where an official record exists (Selic, minimum wage)."}
+                </li>
+                {(meta?.blocks_preview?.br_numbers.length ?? 0) > 0 && (
+                  <li>
+                    <span className="font-medium">Brazilian market block:</span> {meta?.blocks_preview?.br_numbers.length} number(s) on Selic, minimum wage, B3 stocks or Ibovespa, checked against Banco Central and brapi.dev.
+                  </li>
+                )}
+                <li>
+                  <span className="font-medium">Compliance block:</span> always runs.{" "}
+                  {meta?.blocks_preview
+                    ? `Conflict of interest ${meta.blocks_preview.compliance.conflict_of_interest === "declared" ? "declared" : "not declared"}; ${meta.blocks_preview.compliance.promotional} sentence(s) with promotional, urgency or guarantee language; ${meta.blocks_preview.compliance.recommendations} buy or sell recommendation(s). Interested sources are listed in the report.`
+                    : "Conflict of interest, interested sources, promotional language and buy or sell recommendations."}
+                </li>
+              </ul>
+              <p className="mt-2 text-ink-soft">Each block has its own result in the report. There is no single score.</p>
+            </div>
 
             {(meta?.not_checkable?.length ?? 0) > 0 && (
               <div className="rounded-2xl border border-line bg-card p-5 text-sm">

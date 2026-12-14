@@ -1,0 +1,82 @@
+// SYNTHETIC data (no network): 14/12/2026, the report sums the journalistic, market and compliance blocks.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkBrClaims, divergenceText, findBrClaims } from "../src/lib/market-br/check";
+import { journalisticBlock } from "../src/lib/journalistic/block";
+import { complianceBlock, recommendationsIn } from "../src/lib/compliance/block";
+import { planBlocks, defaultBlocks } from "../src/lib/report/blocks";
+import { blocksPreview } from "../src/lib/report/preview";
+import type { ProvenanceResult } from "../src/lib/provenance";
+
+const POST = "O salário mínimo de R$ 1.621 não paga as contas. A Petrobras pagou R$ 3,50 por ação em dividendos. Compre agora, lucro garantido!";
+
+test("minimum wage: found in R$, predictions skipped", () => {
+  const c = findBrClaims(POST);
+  assert.deepEqual(c.map((x) => [x.metric, x.asset, x.claimed_value]), [["minimum_wage", "MINIMUM_WAGE", 1621]]);
+  assert.equal(findBrClaims("R$ 1.518,00 era o salário mínimo em 2025.")[0]?.claimed_value, 1518);
+  assert.equal(findBrClaims("O salário mínimo deve ir a R$ 1.700 em 2027.").length, 0);
+  assert.equal(findBrClaims("A proposta de salário mínimo é de R$ 1.700.").length, 0);
+});
+
+const sgs = async (code: number) => {
+  assert.equal(code, 1619);
+  return [{ date: "2025-12-01", value: 1518 }, { date: "2026-01-01", value: 1621 }, { date: "2026-12-01", value: 1621 }];
+};
+
+test("minimum wage: checked against SGS 1619 on the publication month", async () => {
+  const [ok] = await checkBrClaims(findBrClaims(POST), "2026-12-14T15:00:00Z", { sgs });
+  assert.equal(ok.verdict, "confirmed");
+  assert.equal(ok.source_value, 1621);
+  assert.equal(ok.evidence_strength, "concludes");
+  const [bad] = await checkBrClaims(findBrClaims("O salário mínimo é de R$ 1.518."), "2026-12-14T15:00:00Z", { sgs });
+  assert.equal(bad.verdict, "inaccurate");
+  assert.match(divergenceText(bad.divergence!), /R\$ 1,518\.00.*R\$ 1,621\.00/);
+});
+
+test("CF4: official record gives supported or refuted; others insufficient evidence; CF6 sums", async () => {
+  const br = [
+    ...(await checkBrClaims(findBrClaims("O salário mínimo é de R$ 1.621."), "2026-12-14T15:00:00Z", { sgs })),
+    ...(await checkBrClaims(findBrClaims("Em 2026 o salário mínimo é de R$ 1.518."), "2026-12-14T15:00:00Z", { sgs })),
+  ];
+  const facts = [{ quote: "A Petrobras pagou R$ 3,50 por ação em dividendos.", kind: "number" }, { quote: "O salário mínimo é de R$ 1.621.", kind: "number" }] as never[];
+  const b = journalisticBlock(facts, [], [], br);
+  // Facts with an official record come first; a sentence the statements call missed is added.
+  assert.deepEqual(b.facts.map((f) => [f.quote, f.verdict]), [
+    ["O salário mínimo é de R$ 1.621.", "supported"],
+    ["Em 2026 o salário mínimo é de R$ 1.518.", "refuted"],
+    ["A Petrobras pagou R$ 3,50 por ação em dividendos.", "insufficient_evidence"],
+  ]);
+  assert.equal(b.facts[0].evidence[0].weight, 1);
+  assert.deepEqual(b.summary, { supported: 1, refuted: 1, insufficient_evidence: 1, conflicting_evidence_or_cherry_picking: 0 });
+});
+
+const prov = (attributed: unknown[] = []) =>
+  ({
+    authorship: {
+      byline: { status: "not_checked", detail: "No link.", structured_data_author: null, meta_author: null, url: null },
+      conflict_of_interest: { status: "not_declared", criterion: "-", disclosures: [] },
+      statements: { attributed },
+    },
+  }) as unknown as ProvenanceResult;
+
+test("compliance: interested sources, promotional language, recommendations, conflict; never a verdict", () => {
+  const c = complianceBlock(prov([{ quote: "We will triple profits", speaker: "Ana", role: "CEO of X", interested_source: true }]), POST);
+  assert.deepEqual(c.rules.map((r) => [r.rule, r.result]), [["AU1", "not_checked"], ["AU5", "not_declared"], ["interested_sources", "found"], ["promotional_language", "found"], ["AU4", "found"]]);
+  assert.equal(c.recommendations[0], "Compre agora, lucro garantido!");
+  assert.equal(c.signals, 3);
+  assert.match(c.rules.find((r) => r.rule === "AU4")!.detail, /not checked in this version/);
+  assert.equal(complianceBlock(prov(), "A Selic está em 15%.").signals, 0);
+  assert.deepEqual(recommendationsIn("Strong buy. The company sold its unit."), ["Strong buy."]);
+});
+
+test("plan: compliance always runs, not switched by REPORT_BLOCKS, off only per analysis", () => {
+  const facts = { marketClaims: 0, tokens: 0, outlet: null, author: null };
+  assert.equal(planBlocks(defaultBlocks("news"), facts).compliance.run, true);
+  assert.equal(planBlocks({ compliance: false }, facts).compliance.run, false);
+});
+
+test("preview for the review screen: counts without a model call", () => {
+  const p = blocksPreview(POST);
+  assert.deepEqual(p.br_numbers.map((b) => b.metric), ["minimum_wage"]);
+  assert.deepEqual(p.compliance, { promotional: 1, recommendations: 1, conflict_of_interest: "not_declared" });
+});
