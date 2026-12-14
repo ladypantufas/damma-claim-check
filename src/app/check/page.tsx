@@ -78,8 +78,8 @@ export default function CheckPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ url: articleUrl.trim() }),
       });
-      const data = (await res.json()) as ArticleResponse;
-      if (!res.ok) throw new Error(`${data.error ?? `HTTP ${res.status}`} You can still paste the text below.`);
+      const data = (await res.json()) as ArticleResponse & { social?: boolean };
+      if (!res.ok) throw new Error(data.social ? data.error : `${data.error ?? `HTTP ${res.status}`} You can still paste the text in the text box.`);
       setArticle(data);
       setArticleText(data.text);
       setText(data.text);
@@ -204,7 +204,11 @@ export default function CheckPage() {
           <p className="text-sm text-ink-soft">Or paste the text, if the site does not open:</p>
           <textarea
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              // The link could not be read and the person is pasting: the old error no longer applies.
+              if (!article) setError(null);
+            }}
             rows={6}
             maxLength={15000}
             placeholder="Paste the text here"
