@@ -1,6 +1,7 @@
 // Home: DAMMA Wallet shell. Features arrive in later stages.
 
 import Link from "next/link";
+import { EXAMPLE_REPORT_ID } from "@/lib/demo";
 
 const sections = [
   {
@@ -45,6 +46,23 @@ export default function Home() {
             so anyone can verify it was not changed.
           </p>
         </header>
+
+        <section className="flex flex-col gap-3 rounded-2xl border border-line bg-accent-soft p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-semibold">See it working</h2>
+            <p className="text-sm text-ink-soft">
+              A real CoinDesk article: 5 of 8 market numbers match CoinGecko. Its report is registered on Solana devnet.
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Link href={`/report/${EXAMPLE_REPORT_ID}`} className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white">
+              Example report
+            </Link>
+            <Link href={`/verify?id=${EXAMPLE_REPORT_ID}`} className="rounded-full border border-accent px-4 py-2 text-sm font-medium text-accent">
+              Verify it on Solana
+            </Link>
+          </div>
+        </section>
 
         <section className="grid gap-4 sm:grid-cols-3">
           {sections.map((s) => (

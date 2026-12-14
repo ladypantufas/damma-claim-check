@@ -18,7 +18,8 @@ export default function VerifyPage() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<(Verdict & { chain: OnChain }) | null>(null);
 
-  // /verify?id=<report>: fills the fields from DAMMA (the report and its registration).
+  // /verify?id=<report>: fills the fields from DAMMA (the report and its registration) and runs
+  // the check at once. The check itself still reads Solana directly and hashes in this browser.
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("id");
     if (!id) return;
@@ -29,24 +30,35 @@ export default function VerifyPage() {
         if (reg.registration) {
           setSignature(reg.registration.signature);
           setIssuer(reg.registration.issuer);
+          if (rep.report) void run(rep.report, reg.registration.signature, reg.registration.issuer);
         } else if (rep.report) setError("This report is not registered on Solana yet.");
       })
       .catch((e) => setError((e as Error).message));
   }, []);
 
-  async function check() {
+  async function run(report: unknown, sig: string, iss: string | null) {
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      const parsed = JSON.parse(reportJson) as { report?: unknown };
-      const report = parsed && typeof parsed === "object" && "report" in parsed ? parsed.report : parsed; // accepts /api/report output too
-      setResult(await verifyReport(report, signature.trim(), issuer.trim() || null));
+      setResult(await verifyReport(report, sig, iss));
     } catch (e) {
-      setError(e instanceof SyntaxError ? "The report is not valid JSON." : (e as Error).message);
+      setError((e as Error).message);
     } finally {
       setBusy(false);
     }
+  }
+
+  function check() {
+    let parsed: { report?: unknown };
+    try {
+      parsed = JSON.parse(reportJson) as { report?: unknown };
+    } catch {
+      setError("The report is not valid JSON.");
+      return;
+    }
+    const report = parsed && typeof parsed === "object" && "report" in parsed ? parsed.report : parsed; // accepts /api/report output too
+    void run(report, signature.trim(), issuer.trim() || null);
   }
 
   return (
@@ -103,6 +115,11 @@ export default function VerifyPage() {
           </section>
         )}
       </main>
+
+      <footer className="border-t border-line px-6 py-6 text-center text-xs text-ink-soft">
+        Not investment advice. This report verifies factual claims against market data only.{" "}
+        <a href="https://www.coingecko.com" className="underline">Data provided by CoinGecko</a>
+      </footer>
     </div>
   );
 }
