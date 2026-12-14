@@ -44,7 +44,7 @@ export default function HowDammaChecks() {
           <p className="text-ink-soft">{t("The demo wallet calls the same public routes any wallet can call:", "A carteira demo chama as mesmas rotas públicas que qualquer carteira pode chamar:")}</p>
           <pre className="overflow-x-auto rounded-lg bg-foreground p-3 font-mono text-xs text-white">{`POST /api/post    { "text": "...", "author_handle": "..." }
 POST /api/article { "url": "https://..." }  → /api/extract → /api/report`}</pre>
-          <Link href="/wallet" className="w-fit underline">{t("Back to the demo wallet", "Voltar para a carteira demo")}</Link>
+          <Link href="/news" className="w-fit underline">{t("Go to DAMMA News", "Ir para a DAMMA News")}</Link>
         </section>
       </main>
     </div>

@@ -30,6 +30,7 @@ const snapshot = () => (cached === undefined ? (cached = walletAddress()) : cach
 
 const MENU = [
   { href: "/damma", label: ["New check", "Nova checagem"], match: (p: string) => p === "/damma" || p === "/check" || p === "/post" },
+  { href: "/news", label: ["News", "News"], match: (p: string) => p === "/news" },
   { href: "/reports", label: ["My reports", "Meus laudos"], match: (p: string) => p === "/reports" || p.startsWith("/report/") },
   { href: "/damma/how", label: ["How DAMMA checks", "Como a DAMMA checa"], match: (p: string) => p === "/damma/how" },
 ];
@@ -55,7 +56,7 @@ export default function AccountShell({ children }: { children: React.ReactNode }
             {t("Account", "Conta")}: DAMMA Wallet{" "}
             <span className="font-mono text-paper">{address ? `${address.slice(0, 4)}…${address.slice(-4)}` : t("not created yet", "ainda não criada")}</span>
           </p>
-          <Link href="/wallet" className="underline">{t("Back to the wallet", "Voltar para a carteira")}</Link>
+          <Link href="/" className="underline">{t("DAMMA home", "Início da DAMMA")}</Link>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
