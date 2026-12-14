@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, createContext, useSyncExternalStore } from "react";
 import { Keypair } from "@solana/web3.js";
+import { LangSwitch, useLang } from "@/lib/i18n";
 
 const WALLET_KEY = "damma-wallet-devnet"; // same key as the demo wallet and the registration panel
 
@@ -28,13 +29,14 @@ let cached: string | null | undefined;
 const snapshot = () => (cached === undefined ? (cached = walletAddress()) : cached);
 
 const MENU = [
-  { href: "/damma", label: "New check", match: (p: string) => p === "/damma" || p === "/check" || p === "/post" },
-  { href: "/reports", label: "My reports", match: (p: string) => p === "/reports" || p.startsWith("/report/") },
-  { href: "/damma/how", label: "How DAMMA checks", match: (p: string) => p === "/damma/how" },
+  { href: "/damma", label: ["New check", "Nova checagem"], match: (p: string) => p === "/damma" || p === "/check" || p === "/post" },
+  { href: "/reports", label: ["My reports", "Meus laudos"], match: (p: string) => p === "/reports" || p.startsWith("/report/") },
+  { href: "/damma/how", label: ["How DAMMA checks", "Como a DAMMA checa"], match: (p: string) => p === "/damma/how" },
 ];
 
 export default function AccountShell({ children }: { children: React.ReactNode }) {
   const address = useSyncExternalStore(noop, snapshot, () => null);
+  const { t } = useLang();
 
   return (
     <div className="flex flex-1 flex-col md:flex-row">
@@ -43,16 +45,17 @@ export default function AccountShell({ children }: { children: React.ReactNode }
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/damma-logo-light.svg" alt="DAMMA" className="h-9 w-auto" />
         </Link>
+        <LangSwitch className="w-fit text-paper" />
         <Suspense fallback={<Menu path="" />}>
           <ActiveMenu />
         </Suspense>
         <div className="mt-auto hidden flex-col gap-3 text-xs text-paper/70 md:flex">
-          <p className="tracking-[0.35em] uppercase">Verify. Trust. Decide.</p>
+          <p className="tracking-[0.35em] uppercase">{t("Verify. Trust. Decide.", "Verifique. Confie. Decida.")}</p>
           <p>
-            Account: DAMMA Wallet{" "}
-            <span className="font-mono text-paper">{address ? `${address.slice(0, 4)}…${address.slice(-4)}` : "not created yet"}</span>
+            {t("Account", "Conta")}: DAMMA Wallet{" "}
+            <span className="font-mono text-paper">{address ? `${address.slice(0, 4)}…${address.slice(-4)}` : t("not created yet", "ainda não criada")}</span>
           </p>
-          <Link href="/wallet" className="underline">Back to the wallet</Link>
+          <Link href="/wallet" className="underline">{t("Back to the wallet", "Voltar para a carteira")}</Link>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -67,6 +70,7 @@ function ActiveMenu() {
 }
 
 function Menu({ path }: { path: string }) {
+  const { t } = useLang();
   return (
     <nav className="flex gap-1 overflow-x-auto md:flex-col">
       {MENU.map((m) => (
@@ -75,7 +79,7 @@ function Menu({ path }: { path: string }) {
           href={m.href}
           className={`whitespace-nowrap rounded-full px-4 py-2 text-sm ${m.match(path) ? "bg-paper font-semibold text-petrol" : "text-paper/80 hover:bg-white/10"}`}
         >
-          {m.label}
+          {t(m.label[0], m.label[1])}
         </Link>
       ))}
     </nav>
