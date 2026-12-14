@@ -16,11 +16,11 @@ import ReportNav from "@/components/ReportNav";
 import { reportTitle } from "@/lib/history";
 import { tr } from "@/lib/lang";
 import {
-  type Report, type Tone, langOf, verdictLabel, factLabel, complianceTone, complianceResult,
+  type Tone, langOf, verdictLabel, factLabel, complianceTone, complianceResult,
   headline, keepInMind, outsideCount, when,
 } from "@/lib/report/view";
 
-type CheckedClaim = Report["steps"]["step5_cross_check"]["claims"][number];
+type CheckedClaim = import("@/lib/check/engine").CheckedClaim;
 type Lang = ReturnType<typeof langOf>;
 
 const TONE: Record<Tone, string> = { ok: "bg-ok-soft text-ok", warn: "bg-warn-soft text-warn", neutral: "bg-line text-ink-soft" };
@@ -110,7 +110,10 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const cb = r.steps.step4_compliance_block;
   const rep = r.steps.step4_reputational_block;
   const outside = outsideCount(r);
-  const finaRan = crypto.length > 0 || br.length > 0;
+  const pc = r.steps.step4_post_checks;
+  const postItems = [...(pc?.stock_claims ?? []), ...(pc?.br_bonds ?? [])];
+  const postCrypto = pc?.market_claims ?? [];
+  const finaRan = crypto.length > 0 || br.length > 0 || postItems.length > 0 || postCrypto.length > 0 || (pc?.targets.length ?? 0) > 0;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -137,13 +140,16 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             {s.claims_checked > 0 && (
               <div className="flex h-2.5 overflow-hidden rounded-full bg-card" aria-hidden>
                 <div className="bg-ok" style={{ flex: s.confirmed }} />
-                <div className="bg-warn" style={{ flex: s.overstated + s.inaccurate + s.differs_from_coingecko + (s.differs_from_cited_source ?? 0) }} />
+                <div className="bg-warn" style={{ flex: s.overstated + s.inaccurate + s.differs_from_coingecko + (s.differs_from_cited_source ?? 0) + ((s as { imprecise_or_misleading?: number }).imprecise_or_misleading ?? 0) }} />
                 <div className="bg-line" style={{ flex: s.inconclusive }} />
               </div>
             )}
           </div>
           <p className="text-xs text-ink-soft">
-            {t("Published", "Publicado em")} {when(r.input.published_at, lang)} · {t("checked", "checado em")} {when(r.created_at, lang)}
+            {(r.input as { published_at_source?: string }).published_at_source === "check_time"
+              ? t("No publication time", "Sem data de publicação")
+              : `${t("Published", "Publicado em")} ${when(r.input.published_at, lang)}`}{" "}
+            · {t("checked", "checado em")} {when(r.created_at, lang)}
             {r.input.author_handle ? ` · ${t("author", "autor")} ${r.input.author_handle}` : ""}
             {r.input.article_url && (
               <>
@@ -196,6 +202,29 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
         >
           {!finaRan && <p className="text-sm text-ink-soft">{t("This content has no market numbers to compare.", "Este conteúdo não tem números de mercado para comparar.")}</p>}
           {crypto.map((c) => <CryptoClaim key={c.id} c={c} lang={lang} />)}
+          {postCrypto.map((c) => <CryptoClaim key={c.id + c.quote} c={c} lang={lang} />)}
+          {pc?.filing && (
+            <p className="text-sm text-ink-soft">
+              SEC EDGAR: {pc.filing.form} {pc.filing.filer}, {t("position on", "posição em")} {pc.filing.period}, {t("filed on", "entregue em")} {pc.filing.filing_date}.{" "}
+              <a className="underline" href={pc.filing.url} target="_blank" rel="noreferrer">{t("Filing", "Documento")}</a>
+            </p>
+          )}
+          {postItems.map((c) => (
+            <div key={c.quote + c.detail} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
+              <Badge {...verdictLabel(c.verdict, lang)} />
+              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
+              <span className="text-ink-soft">{c.detail}</span>
+            </div>
+          ))}
+          {(pc?.targets ?? []).map((x) => (
+            <div key={x.quote} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
+              <Badge label={t("Price target: a prediction, never rated", "Preço-alvo: previsão, nunca avaliada")} tone="neutral" />
+              <span className="italic">&ldquo;{x.quote}&rdquo;</span>
+              {x.price_at_check_usd !== null && (
+                <span className="text-ink-soft">{t("CoinGecko price at the check", "Preço na CoinGecko na checagem")}: {fmt(x.price_at_check_usd, "USD", lang)}</span>
+              )}
+            </div>
+          ))}
           {br.map((c) => (
             <div key={c.metric + c.asset + c.claimed_value} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
               <Badge {...verdictLabel(c.verdict, lang)} />

@@ -54,3 +54,29 @@ test("page 2 lists each quote once", async () => {
   assert.equal(items.count, items.outsideBlocks.length + items.noRecord.length + items.notCheckable.length);
   assert.equal(items.notCheckable.some((n) => n.quote === quote), false); // already listed outside the blocks
 });
+
+import type { PostReport } from "../src/lib/post/check";
+test("text or post: the post check joins FinaNews and the summary, without repeating a number", async () => {
+  const post = {
+    report_id: "22222222-2222-4222-8222-222222222222", version: "damma-postcheck-v3", author_handle: null, created_at: "2026-12-14T10:00:00.000Z", text: "x",
+    filing: null, tokens: [], links: [], promotional: [], targets: [], risk_signals: [], notes: [], data_sources: [], sha256: "0",
+    conflict_of_interest: { status: "not_declared", criterion: "-", disclosures: [], interested_source: null },
+    stock_claims: [],
+    br_bonds: [
+      { quote: "Tesouro IPCA+ 2032 a 6,35%", verdict: "inaccurate", detail: "-", data: {} },
+      { quote: "break-even de 5%", verdict: "imprecise", detail: "-", data: {} },
+    ],
+    market_claims: [{ ...checked, id: "m1" }, { ...checked, id: "m2", quote: "SOL at $200", verdict: "confirmed" }],
+  } as unknown as PostReport;
+  const r = (await buildReport({ text: "x", author_handle: null, published_at: "2026-12-14T10:00:00.000Z", article_url: null, post_report_id: post.report_id, published_at_source: "check_time" }, extraction, [claim], provenance,
+    { prediction: async () => null, check: async () => checked, post })).report;
+  const pc = r.steps.step4_post_checks!;
+  assert.equal(pc.br_bonds.length, 2);
+  assert.deepEqual(pc.market_claims.map((c) => c.id), ["m2"]); // m1 repeats the News block's quote
+  assert.equal(r.summary.claims_checked, 4); // 1 News + 2 Tesouro + 1 post token
+  assert.equal(r.summary.confirmed, 2);
+  assert.equal(r.summary.inaccurate, 1);
+  assert.equal(r.summary.imprecise_or_misleading, 1);
+  assert.equal(headline(r).tone, "warn");
+  assert.ok(keepInMind(r).some((n) => /no publication time/.test(n)));
+});

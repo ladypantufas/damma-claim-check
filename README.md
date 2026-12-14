@@ -20,7 +20,7 @@ The report follows the DAMMA method, in this order:
 6. **Report**: public report in two pages, in the language of the content. `/report/{id}` shows the result by block (Journalistic, FinaNews, Compliance) and the SHA-256 hash of the canonical JSON; `/report/{id}/outside` lists what stays outside the blocks and the limitations. The method is never shown in the report.
 7. **Registration**: the hash goes on Solana devnet in an SPL Memo (see below).
 
-A second page, `/post`, checks a short post of any asset (crypto, stocks, insider trades) with rules and public data only.
+A text or post without a link gets the same report with the three blocks. Its post check (crypto by cashtag, US insider trades in SEC 13F, Tesouro Direto rates) runs first and joins the FinaNews block. With no publication time, numbers are compared with data at the time of the check, and the report says so. `/post` still shows the post check alone.
 
 Verdicts include `confirmed`, `overstated`, `inaccurate`, `differs_from_coingecko` (volume), `differs_from_cited_source` (the text names its own data source; the report shows what diverges), `inconclusive` (with the reason) and `not_checkable` (opinion, prediction, derivatives, ETF flows, price-level analysis). Numbers left unchecked are shown as such.
 
@@ -150,7 +150,7 @@ Still to add:
 
 ## Limitations
 
-- **Free quotas**: Groq `gpt-oss-120b` has 200,000 tokens per day on the free plan; brapi free has 1,000 requests per month and 10 assets per report. Limits per IP are estimates for the demo (`src/lib/ratelimit`).
+- **Quotas**: Groq runs on a paid plan; brapi free has 1,000 requests per month and 10 assets per report. Limits per IP are estimates for the demo (`src/lib/ratelimit`).
 - **Some news pages cannot be read** from the server; then integrity and byline checks show `not_checked`.
 - **Crypto**: USD claims only. Tokens need a Solana contract address, except the 10 native coins in the fixed list.
 - **13F** shows positions on the last day of the quarter only: not the day or price of a trade.
