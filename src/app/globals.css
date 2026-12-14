@@ -5,8 +5,8 @@
   --background: #f6f3ee;
   --foreground: #1d1a24;
   --ink-soft: #5b5566;
-  --accent: #0f766e;
-  --accent-soft: #d5ece9;
+  --accent: #7f171d; /* DAMMA wine (Bianca, 14/12/2026) */
+  --accent-soft: #f5e4e2;
   --warn: #b45309;
   --warn-soft: #fdf0dc;
   --card: #ffffff;
@@ -29,12 +29,20 @@
   --color-petrol: var(--petrol);
   --color-paper: var(--paper);
   --color-wine: var(--wine);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-archivo);
+  --font-display: var(--font-jost);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-archivo), system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-jost), var(--font-archivo), sans-serif;
+  letter-spacing: -0.015em;
 }

@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { checkLink, checkPostText } from "@/lib/wallet/run";
 import { DammaLogo } from "@/components/DammaLogo";
+import BlockPicker from "@/components/BlockPicker";
 
 
 export default function DammaAccount() {
@@ -60,7 +61,7 @@ export default function DammaAccount() {
         </header>
 
         {hasCheck && (
-          <section className="flex flex-col gap-3 rounded-2xl border border-accent bg-card p-5">
+          <section className="flex flex-col gap-3 rounded-3xl border border-accent bg-card p-6 shadow-sm">
             <p className="text-sm text-ink-soft">From your @damma reply in the wallet. Each report can be registered on Solana devnet and verified by anyone.</p>
             <div className="flex flex-wrap gap-3">
               {ids.post && <Link href={`/post?id=${ids.post}`} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white">Open the post report</Link>}
@@ -69,10 +70,11 @@ export default function DammaAccount() {
           </section>
         )}
 
-        <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
-          <h2 className="text-lg font-semibold">New check</h2>
-          <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={3} maxLength={3000} placeholder="Paste a news link (https://…) or the text of a post" className="w-full rounded-lg border border-line p-3 text-sm" />
-          <input value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={80} placeholder="Author or account, optional (e.g. @handle)" className="rounded-lg border border-line bg-background p-3 text-sm" />
+        <section className="flex flex-col gap-4 rounded-3xl border border-line bg-card p-6 shadow-sm">
+          <h2 className="text-xl font-semibold">New check</h2>
+          <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={3} maxLength={3000} placeholder="Paste a news link (https://…) or the text of a post" className="w-full rounded-2xl border border-line p-4 text-sm" />
+          <input value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={80} placeholder="Author or account, optional (e.g. @handle)" className="rounded-2xl border border-line bg-background px-4 py-3 text-sm" />
+          <BlockPicker />
           <div className="flex flex-wrap gap-3">
             <button onClick={() => run(false)} disabled={busy || !input.trim()} className="rounded-full border border-accent px-5 py-2 font-medium text-accent disabled:opacity-50">
               Check content

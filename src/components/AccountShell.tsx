@@ -73,7 +73,7 @@ function Menu({ path }: { path: string }) {
         <Link
           key={m.href}
           href={m.href}
-          className={`whitespace-nowrap rounded px-3 py-2 text-sm ${m.match(path) ? "bg-paper font-semibold text-petrol" : "text-paper/80 hover:bg-white/10"}`}
+          className={`whitespace-nowrap rounded-full px-4 py-2 text-sm ${m.match(path) ? "bg-paper font-semibold text-petrol" : "text-paper/80 hover:bg-white/10"}`}
         >
           {m.label}
         </Link>

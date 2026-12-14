@@ -22,6 +22,7 @@ export default function ReportNav({ entry }: { entry: Omit<HistoryEntry, "opened
     <nav className="flex flex-wrap gap-3 text-sm">
       <button onClick={back} className="rounded-full border border-line bg-card px-4 py-1.5">&larr; Back</button>
       <Link href="/reports" className="rounded-full border border-line bg-card px-4 py-1.5">My reports</Link>
+      <Link href="/damma" className="rounded-full bg-accent px-4 py-1.5 font-medium text-white">Check another content</Link>
     </nav>
   );
 }
