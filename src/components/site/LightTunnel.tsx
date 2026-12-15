@@ -11,7 +11,7 @@ import { useEffect, useRef, type RefObject } from "react";
 
 type Shard = { side: 1 | -1; y: number; z: number; len: number; h: number; hue: number; tall: boolean };
 
-const COUNT = 420;
+const COUNT = 200;
 // Wine light on a warm black: deep wine, bright wine, paper white at the core.
 const COLORS = ["127,23,29", "192,40,63", "232,92,110", "246,233,223"];
 
@@ -71,11 +71,12 @@ export function LightTunnel({
       const p = progress.current ?? 0;
       // Converge only in the last part of the scroll.
       const squeeze = Math.min(Math.max((p - 0.62) / 0.3, 0), 1);
-      const speed = 0.55 + p * 1.6;
+      // Slow drift (15/12): layers of light passing, not a rush.
+      const speed = 0.16 + p * 0.3;
 
       // Trails: paint the background with low alpha instead of clearing (motion blur).
       ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = `rgba(12,8,9,${0.28 - squeeze * 0.1})`;
+      ctx.fillStyle = `rgba(12,8,9,${0.12 - squeeze * 0.04})`;
       ctx.fillRect(0, 0, w, h);
 
       const cx = w / 2;
@@ -93,10 +94,11 @@ export function LightTunnel({
         const x2 = cx + (s.side * f * 0.35) / near;
         const yWorld = s.y * (1 - squeeze * 0.97);
         const yc = cy + (yWorld * f) / near;
-        const hh = Math.max(((s.tall ? s.h : s.h) * f * (1 - squeeze * 0.85)) / near, 0.6);
+        const hh = Math.min(Math.max((s.h * f * (1 - squeeze * 0.85)) / near, 0.6), h * 0.18);
         if (Math.abs(x1 - cx) > w / 2 + 50) continue; // whole streak already past the edge
 
-        const alpha = Math.min(1, 0.9 / (near + 0.4)) * (0.35 + s.hue * 0.5);
+        // Low alpha so overlapping layers add up to light instead of burning to flat white.
+        const alpha = Math.min(0.5, 0.45 / (near + 0.4)) * (0.3 + s.hue * 0.45);
         const color = COLORS[Math.min(COLORS.length - 1, Math.floor((1 - Math.min(near / 4, 1)) * (COLORS.length - 0.01) * (0.6 + s.hue * 0.4)))];
         const left = Math.min(x1, x2);
         const width = Math.abs(x2 - x1);
