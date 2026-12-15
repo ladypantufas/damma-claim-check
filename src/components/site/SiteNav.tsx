@@ -37,7 +37,7 @@ export function SiteNav() {
         </nav>
         <div className="flex items-center gap-3">
           <LangSwitch />
-          <Link href="/app" className="btn min-h-10! py-2! text-xs!">
+          <Link href="/damma" className="btn min-h-10! py-2! text-xs!">
             {t("Open app", "Abrir app")} <span className="arrow" aria-hidden>↗</span>
           </Link>
         </div>
