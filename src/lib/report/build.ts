@@ -21,6 +21,7 @@ import { blocksLabel, defaultBlocks, planBlocks, reputationalBlock, synthesis, t
 import { outletOf } from "./store";
 import { trackRecord, type TrackRecord } from "./track-record";
 import { checkBrClaims, findBrClaims, isOfficialBrMetric, type BrCheckedClaim } from "../market-br/check";
+import { marketContext, type MarketContextItem } from "../market-br/companies";
 import { checkDefiClaims, findDefiClaims, mayHaveDefiNumbers, solanaProtocols, DEFILLAMA_ATTRIBUTION, type DefiCheckedClaim, type DefiProtocol } from "../defillama/check";
 import type { PostReport } from "../post/check";
 
@@ -134,7 +135,7 @@ function assemble(
   checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean; found_by_models: string[] })[],
   notCheckable: (NotCheckable & { level_context: unknown })[],
   check: { started_at: string; finished_at: string },
-  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null; defi?: DefiCheckedClaim[] | null; compliance?: ComplianceBlock | null; coverage?: Coverage | null; lang?: ReportLang; post?: PostChecks | null },
+  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null; defi?: DefiCheckedClaim[] | null; context?: MarketContextItem[] | null; compliance?: ComplianceBlock | null; coverage?: Coverage | null; lang?: ReportLang; post?: PostChecks | null },
 ) {
   const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
   const br = step4.brMarket ?? [];
@@ -234,6 +235,7 @@ function assemble(
         }, step4.lang),
       },
       step4_br_market_block: step4.brMarket ? { claims: step4.brMarket, data_sources: ["brapi.dev", "Banco Central do Brasil, SGS (ODbL)"] } : null,
+      ...(step4.context?.length ? { step4_market_context: { items: step4.context, note: "Context for the reader, not a verdict and not a recommendation." } } : {}),
       ...(step4.defi ? { step4_defi_block: { claims: step4.defi, data_sources: [DEFILLAMA_ATTRIBUTION] } } : {}),
       step4_journalistic_block: step4.journalistic,
       step4_reputational_block: step4.reputational,
@@ -277,6 +279,7 @@ interface Deps {
   history?: (kind: "outlet" | "author", value: string, excludeReportId: string) => Promise<TrackRecord>;
   brCheck?: typeof checkBrClaims;
   defiCheck?: typeof checkDefiClaims;
+  companies?: typeof marketContext;
   defiProtocols?: () => Promise<DefiProtocol[]>;
   prediction?: typeof predictionContext;
   /** The stored post check of the same text (input.post_report_id), loaded by the route. */
@@ -291,7 +294,7 @@ export async function buildReport(
   provenance: ProvenanceResult,
   deps: Deps = {},
 ): Promise<StoredReport> {
-  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims, defiCheck = checkDefiClaims, defiProtocols = solanaProtocols, prediction = predictionContext, post = null } = deps;
+  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims, defiCheck = checkDefiClaims, companies = marketContext, defiProtocols = solanaProtocols, prediction = predictionContext, post = null } = deps;
   // Only the article body is checked (step 1a): ads and headlines of other articles are not the author's claims.
   const brClaims = findBrClaims(provenance.segmentation?.article_text ?? input.text);
   const articleClaims = checkedInput(reviewed, provenance);
@@ -364,6 +367,15 @@ export async function buildReport(
   const defi = plan.news.run && defiClaims.length ? await defiCheck(defiClaims, input.published_at, { lang }) : null;
   // Brazilian market block: B3 stocks, Ibovespa and Selic (rule-based, no language model).
   const brMarket = plan.br_market.run ? await brCheck(brClaims, input.published_at, { lang }) : null;
+  // Market context (15/12/2026): price of the B3 asset of a listed company the text names. Context only.
+  let context: MarketContextItem[] = [];
+  if ((input.blocks ?? defaultBlocks()).br_market !== false) {
+    try {
+      context = await companies(bodyText, input.published_at, { lang, skipTickers: brClaims.map((c) => c.asset) });
+    } catch {
+      context = [];
+    }
+  }
   // Journalistic block: general facts that are not already market claims of the News block.
   // Selic and minimum wage stay: they are facts with an official record, the base of CF3 and CF4 (14/12/2026).
   const st = provenance.authorship.statements;
@@ -372,7 +384,7 @@ export async function buildReport(
   const postQuotes = postPart ? [...postPart.stock_claims, ...postPart.br_bonds, ...postPart.market_claims].map((c) => c.quote) : [];
   const marketQuotes = [...postQuotes, ...(defi ?? []).map((c) => c.quote), ...(plan.news.run ? articleClaims.map((c) => c.quote) : []), ...(plan.br_market.run ? brClaims.filter((c) => !official(c.metric)).map((c) => c.quote) : [])];
   const facts = (st?.facts ?? []).filter((f) => !marketQuotes.some((q) => f.quote.includes(q) || q.includes(f.quote)));
-  const journalistic = plan.journalistic.run ? journalisticBlock(facts, st?.attributed ?? [], provenance.authorship.sources, brMarket ?? [], lang) : null;
+  const journalistic = plan.journalistic.run ? journalisticBlock(facts, st?.attributed ?? [], provenance.authorship.sources, brMarket ?? [], lang, bodyText) : null;
   // Reputational block: snapshot of the counters now; a database failure never blocks the report.
   let reputational: ReputationalBlock | null = null;
   if (plan.reputational.run) {
@@ -395,12 +407,12 @@ export async function buildReport(
       post: postPart ? [...postPart.stock_claims, ...postPart.br_bonds].filter((c) => c.verdict !== "not_checked").map((c) => c.quote).concat(postPart.market_claims.filter((c) => done(c.verdict)).map((c) => c.quote)) : [],
       br_market: (brMarket ?? []).filter((c) => done(c.verdict)).map((c) => c.quote),
       defi: (defi ?? []).filter((c) => done(c.verdict)).map((c) => c.quote),
-      journalistic: (journalistic?.facts ?? []).filter((f) => f.evidence.length > 0).map((f) => f.quote),
+      journalistic: (journalistic?.facts ?? []).filter((f) => f.evidence.length > 0 || f.calculation).map((f) => f.quote),
     },
     unresolvedFacts: facts.map((f) => f.quote).filter((q) => !(brMarket ?? []).some((c) => done(c.verdict) && (q.includes(c.quote) || c.quote.includes(q)))),
     opinions: notCheckable.filter((n) => n.reason === "opinion_or_prediction").map((n) => n.quote),
   }, lang);
   const finished_at = now().toISOString();
-  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket, defi, compliance, coverage, lang, post: postPart });
+  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket, defi, context, compliance, coverage, lang, post: postPart });
   return { report, sha256: sha256Hex(canonicalJson(report)) };
 }
