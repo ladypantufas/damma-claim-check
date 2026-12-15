@@ -18,7 +18,7 @@ import ReportNav from "@/components/ReportNav";
 import { reportTitle } from "@/lib/history";
 import { tr } from "@/lib/lang";
 import {
-  type Tone, langOf, verdictLabel, factLabel, complianceTone, complianceResult,
+  type Tone, langOf, verdictLabel, factLabel, calcLabel, complianceTone, complianceResult,
   headline, keepInMind, outsideCount, when,
 } from "@/lib/report/view";
 
@@ -109,14 +109,15 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const br = r.steps.step4_br_market_block?.claims ?? [];
   const defi = (r.steps as { step4_defi_block?: { claims: import("@/lib/defillama/check").DefiCheckedClaim[] } }).step4_defi_block?.claims ?? [];
   const jb = r.steps.step4_journalistic_block;
-  const facts = (jb?.facts ?? []).filter((f) => f.verdict !== "insufficient_evidence");
+  const facts = (jb?.facts ?? []).filter((f) => f.verdict !== "insufficient_evidence" || f.calculation);
   const cb = r.steps.step4_compliance_block;
   const rep = r.steps.step4_reputational_block;
   const outside = outsideCount(r);
   const pc = r.steps.step4_post_checks;
   const postItems = [...(pc?.stock_claims ?? []), ...(pc?.br_bonds ?? [])];
   const postCrypto = pc?.market_claims ?? [];
-  const finaRan = crypto.length > 0 || br.length > 0 || defi.length > 0 || postItems.length > 0 || postCrypto.length > 0 || (pc?.targets.length ?? 0) > 0;
+  const context = (r.steps as { step4_market_context?: { items: import("@/lib/market-br/companies").MarketContextItem[] } }).step4_market_context?.items ?? [];
+  const finaRan = context.length > 0 || crypto.length > 0 || br.length > 0 || defi.length > 0 || postItems.length > 0 || postCrypto.length > 0 || (pc?.targets.length ?? 0) > 0;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -200,8 +201,12 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
           <ul className="flex flex-col gap-3">
             {facts.map((f) => (
               <li key={f.id} className="flex flex-col gap-1 rounded-xl border border-line p-4 text-sm">
-                <Badge {...factLabel(f.verdict, lang)} />
+                <div className="flex flex-wrap gap-2">
+                  {f.verdict !== "insufficient_evidence" && <Badge {...factLabel(f.verdict, lang)} />}
+                  {f.calculation && <Badge {...calcLabel(f.calculation.consistent, lang)} />}
+                </div>
                 <span className="italic">&ldquo;{f.quote}&rdquo;</span>
+                {f.calculation && <span className="text-ink-soft">{f.calculation.detail} {t("This checks only the arithmetic, not whether the values are true.", "Isso confere só a conta, não se os valores são verdadeiros.")}</span>}
                 <span className="text-ink-soft">{t("Source in the content", "Fonte no conteúdo")}: {f.source_in_text ?? t("none given", "nenhuma")}</span>
                 {f.evidence?.map((e) => (
                   <span key={e.source + e.record} className="text-ink-soft">{t("Official record", "Registro oficial")}: {e.source}, {e.record}.</span>
@@ -254,6 +259,13 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
               <span className="italic">&ldquo;{c.quote}&rdquo;</span>
               <span className="text-ink-soft">{c.detail}{c.data_source ? ` ${t("Source", "Fonte")}: ${c.data_source}.` : ""}</span>
               {c.divergence && <span className="text-ink-soft">{divergenceText(c.divergence, lang)}</span>}
+            </div>
+          ))}
+          {context.map((c) => (
+            <div key={c.ticker} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
+              <Badge label={t("Market context", "Contexto de mercado")} tone="neutral" />
+              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
+              <span className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.source}.</span>
             </div>
           ))}
         </Block>
