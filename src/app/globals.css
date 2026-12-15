@@ -54,3 +54,82 @@ h3 {
   font-family: var(--font-jost), var(--font-archivo), sans-serif;
   letter-spacing: -0.015em;
 }
+
+/* Landing language (14/12/2026): aesthetic guided by the reference the team chose (quiet paper,
+   thin 1px lines, large display type, small uppercase captions, numbers in mono). DAMMA colors
+   and fonts stay. Values written for DAMMA, not copied from the reference. */
+:root {
+  --line-strong: #cbc3b6;
+  --film: #0c0809; /* hero film background, warm near-black so the wine light glows */
+  --nav-h: calc(6.25rem + 2px); /* site bar: 4rem row + 2.25rem tabs row on small screens */
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --nav-h: calc(4rem + 1px);
+  }
+}
+
+@theme inline {
+  --color-line-strong: var(--line-strong);
+  --color-film: var(--film);
+}
+
+@layer components {
+  .eyebrow {
+    font-family: var(--font-geist-mono), monospace;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .display {
+    font-family: var(--font-jost), var(--font-archivo), sans-serif;
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
+  }
+
+  /* Rectangular buttons with a diagonal arrow that shifts on hover. */
+  .btn {
+    display: inline-flex;
+    min-height: 3rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: var(--foreground);
+    padding: 0.625rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.01em;
+    color: var(--paper);
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+  .btn:hover {
+    background: var(--wine);
+  }
+  .btn-secondary {
+    background: transparent;
+    border-color: currentColor;
+    color: inherit;
+  }
+  .btn-secondary:hover {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+  }
+  .btn-light {
+    background: var(--paper);
+    color: var(--foreground);
+  }
+  .btn-light:hover {
+    background: #fff;
+  }
+  .btn .arrow {
+    transition: translate 0.2s ease;
+  }
+  .btn:hover .arrow {
+    translate: 3px -3px;
+  }
+}

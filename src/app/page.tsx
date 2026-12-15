@@ -1,135 +1,120 @@
-// Home (14/12/2026, Bianca): the DAMMA identity redrawn from scratch for this repo. Full-width
-// bands in petrol, cream and wine, the mosaic of squares and quarter circles, big Jost titles,
-// the motto, and the example report shown as a sheet of paper. No method on public pages.
+// DAMMA landing page (14/12/2026): pinned hero with the light film, then a real report in
+// numbers, why trust it, and the way into the product (/app).
 
 import Link from "next/link";
+import { HeroStory } from "@/components/site/HeroStory";
+import { SiteFooter, SiteNav } from "@/components/site/SiteNav";
 import { T } from "@/lib/i18n";
 import { EXAMPLE_REPORT_ID } from "@/lib/demo";
-import PartnerBlock from "@/components/PartnerBlock";
-import Mosaic, { SheetEdge, SMALL_MOSAIC } from "@/components/Mosaic";
-import { MOTTO, Motto, SiteFooter, SiteHeader } from "@/components/SiteChrome";
 
-const TILES: { title: [string, string]; body: [string, string]; href?: string; tone: string }[] = [
-  {
-    title: ["DAMMA News", "DAMMA News"],
-    body: ["Real public content with the DAMMA seal on what was checked. Call @damma in the comments and get a report you can verify on Solana.", "Conteúdos públicos reais, com o selo DAMMA no que já foi checado. Chame @damma nos comentários e receba um laudo que pode ser conferido na Solana."],
-    href: "/news",
-    tone: "bg-petrol text-cream",
-  },
-  {
-    title: ["Check content", "Checar conteúdo"],
-    body: ["Paste a link or any content you saw. Check the content alone, or the content and its authors, and get a report.", "Cole um link ou qualquer conteúdo que você viu. Cheque só o conteúdo, ou o conteúdo e os autores, e receba um laudo."],
-    href: "/damma",
-    tone: "bg-[#efdccf] text-petrol",
-  },
-  {
-    title: ["Watchlist", "Lista de tokens"],
-    body: ["Search Solana tokens by name or contract address and follow them.", "Busque tokens da Solana por nome ou endereço de contrato e acompanhe."],
-    tone: "bg-wine text-cream",
-  },
+// The showcase report, read from production on 14/12/2026 (/api/report/b477db0b…): CoinDesk
+// Brasil, 12/12/2026, 8 market numbers checked, 5 confirmed, 3 inconclusive, 10 not checkable.
+// If EXAMPLE_REPORT_ID changes, update these numbers and the hash.
+const EXAMPLE = {
+  hash: "d73c809e81ab4d90500851dc0063bc647d46b98745a011c569150700777fccd7",
+  stats: [
+    ["8", "market numbers checked", "números de mercado checados"],
+    ["5", "match CoinGecko at publication time", "batem com a CoinGecko na hora da publicação"],
+    ["3", "inconclusive, each with its reason", "inconclusivos, cada um com o motivo"],
+    ["10", "opinions and forecasts, marked not checkable", "opiniões e previsões, marcadas como não checáveis"],
+  ],
+};
+
+const PILLARS = [
+  ["Integrity", "Was the text changed from the page it came from? Sentences out of context and conclusions without data are flagged.", "Integridade", "O texto foi alterado em relação à página de origem? Frases fora de contexto e conclusões sem dados são sinalizadas."],
+  ["Sources and authors", "Who said it, and do they have an interest in it? Authors, cited sources and people quoted, by fixed rules.", "Fontes e autores", "Quem disse, e tem interesse no assunto? Autores, fontes citadas e pessoas mencionadas, por regras fixas."],
+  ["Market data", "Every number is compared with CoinGecko, B3, Banco Central and SEC data from the time of publication.", "Dados de mercado", "Cada número é comparado com dados da CoinGecko, B3, Banco Central e SEC da hora da publicação."],
+  ["On-chain record", "The report's SHA-256 goes on Solana. Anyone can recompute it and see that nothing changed.", "Registro on-chain", "O SHA-256 do laudo vai para a Solana. Qualquer pessoa recalcula e vê que nada mudou."],
 ];
 
-export default function Home() {
+export default function Landing() {
   return (
-    <div className="flex flex-1 flex-col bg-cream">
-      <SiteHeader />
-
+    <div id="top" className="flex flex-1 flex-col">
+      <SiteNav />
       <main className="flex flex-1 flex-col">
-        {/* Hero */}
-        <section className="overflow-hidden bg-petrol text-cream">
-          <div className="mx-auto grid w-full max-w-6xl gap-12 px-6 py-16 md:grid-cols-[1.15fr_1fr] md:items-center md:py-20">
-            <div className="flex flex-col gap-8">
-              <h1 className="text-5xl font-medium leading-[1.05] md:text-6xl">
-                <T en="Verified news for the Solana tokens you watch." pt="Notícias verificadas sobre os tokens da Solana que você acompanha." />
-              </h1>
-              <p className="max-w-xl text-lg text-cream/75">
+        <HeroStory />
+
+        {/* A real report, in numbers. */}
+        <section className="mx-auto w-full max-w-7xl px-4 py-24 sm:px-6 md:py-32">
+          <div className="grid gap-10 md:grid-cols-[1fr_2fr]">
+            <div className="flex flex-col gap-4">
+              <p className="eyebrow text-wine"><T en="A real report" pt="Um laudo real" /></p>
+              <h2 className="display text-4xl md:text-5xl">
+                <T en="One article. Every number, with its result." pt="Uma matéria. Cada número com seu resultado." />
+              </h2>
+              <p className="text-ink-soft">
                 <T
-                  en="Every numeric claim is checked against CoinGecko market data at the time it was published. Each report is hashed and anchored on Solana, so anyone can verify it was not changed."
-                  pt="Cada número citado é checado com os dados de mercado da CoinGecko na hora da publicação. Cada laudo tem seu hash gravado na Solana, e qualquer pessoa pode conferir que ele não foi alterado."
+                  en="A CoinDesk Brasil article on bitcoin, from 12 December 2026, checked by DAMMA and registered on Solana devnet."
+                  pt="Uma matéria da CoinDesk Brasil sobre o bitcoin, de 12 de dezembro de 2026, checada pela DAMMA e registrada na devnet da Solana."
                 />
               </p>
-              <div className="flex flex-wrap items-center gap-4">
-                <Link href="/damma" className="rounded-sm bg-wine px-7 py-3.5 font-medium text-cream hover:brightness-110"><T en="Check content" pt="Checar um conteúdo" /></Link>
-                <Link href="/about" className="border-b border-cream/50 pb-0.5 text-cream hover:border-cream"><T en="What we deliver" pt="O que entregamos" /></Link>
-              </div>
-              <Motto words={MOTTO} />
             </div>
-            <Mosaic className="aspect-square w-full" />
-          </div>
-        </section>
-
-        {/* Example report as a sheet of paper */}
-        <section className="bg-cream">
-          <div className="mx-auto grid w-full max-w-6xl gap-12 px-6 py-20 md:grid-cols-[1fr_1.1fr] md:items-center">
-            <div className="flex flex-col gap-4 text-petrol">
-              <h2 className="text-4xl font-medium leading-tight md:text-5xl"><T en="See it working." pt="Veja funcionando." /></h2>
-              <p className="text-lg text-petrol/75">
-                <T en="A real CoinDesk content, checked and registered. Open the report, then verify it on Solana yourself." pt="Um conteúdo real da CoinDesk, checado e registrado. Abra o laudo e depois confira você mesmo na Solana." />
-              </p>
-            </div>
-            <div className="bg-[#fdf8f4] shadow-[0_20px_50px_-20px_rgba(5,36,39,0.35)]">
-              <SheetEdge />
-              <div className="flex flex-col gap-5 p-8">
-                <p className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-wine"><T en="Example report · FinaNews" pt="Laudo de exemplo · FinaNews" /></p>
-                <p className="border-b-2 border-petrol pb-4 font-display text-2xl text-petrol">CoinDesk</p>
-                <div className="flex items-center justify-between gap-4 border border-line px-4 py-3">
-                  <span className="text-petrol"><T en="Market numbers that match CoinGecko" pt="Números de mercado que batem com a CoinGecko" /></span>
-                  <span className="shrink-0 rounded-sm bg-ok px-2.5 py-1 text-sm font-semibold text-white">5 / 8</span>
-                </div>
-                <div className="flex items-center justify-between gap-4 border border-line px-4 py-3">
-                  <span className="text-petrol"><T en="Registered on Solana" pt="Registrado na Solana" /></span>
-                  <span className="shrink-0 rounded-sm border border-petrol px-2.5 py-1 text-sm font-semibold text-petrol">devnet</span>
-                </div>
-                <div className="flex flex-wrap gap-3 pt-2">
-                  <Link href={`/report/${EXAMPLE_REPORT_ID}`} className="rounded-sm bg-wine px-5 py-2.5 text-sm font-medium text-cream"><T en="Open the report" pt="Abrir o laudo" /></Link>
-                  <Link href={`/verify?id=${EXAMPLE_REPORT_ID}`} className="rounded-sm border border-wine px-5 py-2.5 text-sm font-medium text-wine"><T en="Verify it on Solana" pt="Confira na Solana" /></Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* What is inside DAMMA */}
-        <section className="bg-cream">
-          <div className="mx-auto w-full max-w-6xl px-6 pb-20">
-            <div className="grid md:grid-cols-3">
-              {TILES.map((t, i) => (
-                <div key={t.title[0]} className={`flex min-h-64 flex-col gap-3 p-7 ${t.tone}`}>
-                  <span className="font-display text-5xl font-light">{i + 1}</span>
-                  <h3 className="mt-auto text-2xl font-medium"><T en={t.title[0]} pt={t.title[1]} /></h3>
-                  <p className="text-sm opacity-80"><T en={t.body[0]} pt={t.body[1]} /></p>
-                  {t.href ? (
-                    <Link href={t.href} className="w-fit border-b border-current pb-0.5 text-sm font-medium"><T en="Open" pt="Abrir" /> →</Link>
-                  ) : (
-                    <p className="text-sm font-medium opacity-70"><T en="Coming soon" pt="Em breve" /></p>
-                  )}
+            <div className="grid grid-cols-2 border-t border-l border-line">
+              {EXAMPLE.stats.map(([n, en, pt]) => (
+                <div key={en} className="flex flex-col gap-2 border-r border-b border-line p-6">
+                  <span className="font-mono text-5xl tracking-tight md:text-6xl">{n}</span>
+                  <span className="text-sm text-ink-soft"><T en={en} pt={pt} /></span>
                 </div>
               ))}
             </div>
           </div>
-        </section>
 
-        {/* Partner wallets */}
-        <section className="bg-petrol">
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-16">
-            <PartnerBlock dark />
-            <Link href="/news" className="w-fit rounded-sm bg-cream px-6 py-3 text-sm font-medium text-petrol"><T en="See DAMMA News" pt="Ver a DAMMA News" /></Link>
+          <div className="mt-10 flex flex-col gap-4 border-y border-line py-6 md:flex-row md:items-center md:justify-between">
+            <div className="min-w-0">
+              <p className="eyebrow text-ink-soft">SHA-256</p>
+              <p className="truncate font-mono text-sm">{EXAMPLE.hash}</p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-3">
+              <Link href={`/report/${EXAMPLE_REPORT_ID}`} className="btn">
+                <T en="Open the report" pt="Abrir o laudo" /> <span className="arrow" aria-hidden>↗</span>
+              </Link>
+              <Link href={`/verify?id=${EXAMPLE_REPORT_ID}`} className="btn btn-secondary">
+                <T en="Verify it on Solana" pt="Conferir na Solana" /> <span className="arrow" aria-hidden>↗</span>
+              </Link>
+            </div>
           </div>
         </section>
 
-        {/* Final call */}
-        <section className="overflow-hidden bg-wine text-cream">
-          <div className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-16 md:grid-cols-[1.5fr_1fr] md:items-center">
-            <div className="flex flex-col gap-6">
-              <h2 className="text-4xl font-medium leading-tight md:text-5xl"><T en="Bring the content you saw." pt="Traga o conteúdo que você viu." /></h2>
-              <p className="text-lg text-cream/80"><T en="Paste a link or a text and get a public report in three blocks." pt="Cole um link ou um texto e receba um laudo público em três blocos." /></p>
-              <Link href="/damma" className="w-fit rounded-sm bg-cream px-7 py-3.5 font-medium text-petrol"><T en="Check content" pt="Checar um conteúdo" /></Link>
+        {/* Why trust it. */}
+        <section className="border-t border-line">
+          <div className="mx-auto w-full max-w-7xl px-4 py-24 sm:px-6 md:py-32">
+            <p className="eyebrow text-wine"><T en="Why trust a report" pt="Por que confiar num laudo" /></p>
+            <h2 className="display mt-4 max-w-3xl text-4xl md:text-5xl">
+              <T en="Open method. Public data. A record no one can edit." pt="Método aberto. Dados públicos. Um registro que ninguém edita." />
+            </h2>
+            <ul className="mt-14 border-t border-line">
+              {PILLARS.map(([title, body, titlePt, bodyPt], i) => (
+                <li key={title} className="grid gap-2 border-b border-line py-6 md:grid-cols-[4rem_1fr_2fr] md:gap-6">
+                  <span className="font-mono text-sm text-ink-soft">0{i + 1}</span>
+                  <h3 className="text-xl font-medium"><T en={title} pt={titlePt} /></h3>
+                  <p className="text-ink-soft"><T en={body} pt={bodyPt} /></p>
+                </li>
+              ))}
+            </ul>
+            <Link href="/how-it-works" className="btn btn-secondary mt-10">
+              <T en="How a report is issued" pt="Como um laudo é emitido" /> <span className="arrow" aria-hidden>↗</span>
+            </Link>
+          </div>
+        </section>
+
+        {/* Final call. */}
+        <section className="px-3 pb-3">
+          <div className="mx-auto flex w-full flex-col items-start gap-8 rounded-3xl bg-petrol px-6 py-20 text-paper sm:px-12 md:py-28">
+            <p className="eyebrow text-paper/60"><T en="Read it, doubted it?" pt="Leu e desconfiou?" /></p>
+            <h2 className="display max-w-4xl text-5xl md:text-7xl">
+              <T en="Check it before you act on it." pt="Cheque antes de agir." />
+            </h2>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/app" className="btn btn-light">
+                <T en="Verify with DAMMA" pt="Verifique com a DAMMA" /> <span className="arrow" aria-hidden>↗</span>
+              </Link>
+              <Link href="/about" className="btn btn-secondary text-paper">
+                <T en="About DAMMA" pt="Sobre a DAMMA" /> <span className="arrow" aria-hidden>↗</span>
+              </Link>
             </div>
-            <Mosaic cells={SMALL_MOSAIC} className="ml-auto hidden aspect-square w-full max-w-xs md:block" />
           </div>
         </section>
       </main>
-
       <SiteFooter />
     </div>
   );
