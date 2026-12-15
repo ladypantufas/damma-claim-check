@@ -15,6 +15,7 @@ import CopyResult from "@/components/CopyResult";
 import DammaSeal from "@/components/DammaSeal";
 import { DammaLogo } from "@/components/DammaLogo";
 import ReportNav from "@/components/ReportNav";
+import Fold from "@/components/Fold";
 import { reportTitle } from "@/lib/history";
 import { tr } from "@/lib/lang";
 import {
@@ -60,15 +61,48 @@ function officialLabel(v: import("@/lib/official/search").OfficialVerdict | null
   return { label: t("Investment, not checked", "Investimento, não conferido"), tone: "neutral" };
 }
 
-function Block({ name, subtitle, ran, children }: { name: string; subtitle: string; ran: boolean; children: React.ReactNode }) {
+type Item = { tone: Tone; key: string; node: React.ReactNode };
+const RANK: Record<Tone, number> = { warn: 0, neutral: 1, ok: 2 };
+const worst = (...ts: Tone[]): Tone => ts.reduce((a, b) => (RANK[b] < RANK[a] ? b : a), "ok" as Tone);
+
+// Blocks start closed with a one-line summary; items inside go from the highest risk to the
+// lowest (15/12/2026, Bianca). The sort is stable, so the original order holds within a tone.
+function Block({ id, name, subtitle, ran, items, lang, before, after }: {
+  id: string; name: string; subtitle: string; ran: boolean; items: Item[]; lang: Lang; before?: React.ReactNode; after?: React.ReactNode;
+}) {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
+  const sorted = [...items].sort((a, b) => RANK[a.tone] - RANK[b.tone]);
+  const n = (tone: Tone) => items.filter((i) => i.tone === tone).length;
+  const counts: [Tone, number, string][] = [
+    ["warn", n("warn"), t("need attention", "pedem atenção")],
+    ["neutral", n("neutral"), t("for context", "para contexto")],
+    ["ok", n("ok"), t("match", "conferem")],
+  ];
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5">
-      <header className="flex flex-col gap-0.5 border-l-4 border-accent pl-3">
-        <h2 className="text-xl font-semibold text-accent">{name}</h2>
-        <p className="text-sm text-ink-soft">{subtitle}</p>
-      </header>
-      {ran ? children : null}
-    </section>
+    <Fold
+      storageKey={`damma-report:${id}:${name}`}
+      summary={
+        <span className="flex flex-col gap-2">
+          <span className="flex flex-col gap-0.5 border-l-4 border-accent pl-3">
+            <span className="text-xl font-semibold text-accent">{name}</span>
+            <span className="text-sm text-ink-soft">{subtitle}</span>
+          </span>
+          {ran && items.length > 0 && (
+            <span className="flex flex-wrap gap-2">
+              {counts.filter(([, c]) => c > 0).map(([tone, c, label]) => <Badge key={tone} label={`${c} ${label}`} tone={tone} />)}
+            </span>
+          )}
+        </span>
+      }
+    >
+      {ran ? (
+        <>
+          {before}
+          {sorted.map((i) => <div key={i.key}>{i.node}</div>)}
+          {after}
+        </>
+      ) : null}
+    </Fold>
   );
 }
 
@@ -138,6 +172,112 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const officialByQuote = new Map(((r.steps as { step4_official_search?: { items: import("@/lib/official/search").OfficialResult[] } }).step4_official_search?.items ?? []).map((o) => [o.quote, o]));
   const finaRan = invest.length > 0 || context.length > 0 || crypto.length > 0 || br.length > 0 || defi.length > 0 || postItems.length > 0 || postCrypto.length > 0 || (pc?.targets.length ?? 0) > 0;
 
+  const card = "flex flex-col gap-2 rounded-xl border border-line p-4 text-sm";
+  const jItems: Item[] = [
+    ...facts.map((f) => {
+      const fl = f.verdict !== "insufficient_evidence" ? factLabel(f.verdict, lang) : null;
+      const cl = f.calculation ? calcLabel(f.calculation.consistent, lang) : null;
+      return {
+        tone: worst(...[fl?.tone, cl?.tone].filter((x): x is Tone => !!x)),
+        key: `f-${f.id}`,
+        node: (
+          <div className="flex flex-col gap-1 rounded-xl border border-line p-4 text-sm">
+            <div className="flex flex-wrap gap-2">
+              {fl && <Badge {...fl} />}
+              {cl && <Badge {...cl} />}
+            </div>
+            <span className="italic">&ldquo;{f.quote}&rdquo;</span>
+            {f.calculation && <span className="text-ink-soft">{f.calculation.detail} {t("This checks only the arithmetic, not whether the values are true.", "Isso confere só a conta, não se os valores são verdadeiros.")}</span>}
+            <span className="text-ink-soft">{t("Source in the content", "Fonte no conteúdo")}: {f.source_in_text ?? t("none given", "nenhuma")}</span>
+            {f.evidence?.map((e) => (
+              <span key={e.source + e.record} className="text-ink-soft">{t("Official record", "Registro oficial")}: {e.source}, {e.record}.</span>
+            ))}
+          </div>
+        ),
+      };
+    }),
+    ...(jb?.cvm_companies ?? []).map((c) => ({
+      tone: "neutral" as Tone,
+      key: `cvm-${c.ticker}`,
+      node: (
+        <div className="flex flex-col gap-1 rounded-xl border border-line p-4 text-sm">
+          <Badge label={t("Company registration (CVM)", "Registro da empresa (CVM)")} tone="neutral" />
+          <span className="italic">&ldquo;{c.quote}&rdquo;</span>
+          <span className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.source}.</span>
+        </div>
+      ),
+    })),
+  ];
+  const quoteItem = (key: string, badge: { label: string; tone: Tone }, quote: string, ...rest: React.ReactNode[]): Item => ({
+    tone: badge.tone,
+    key,
+    node: (
+      <div className={card}>
+        <Badge {...badge} />
+        <span className="italic">&ldquo;{quote}&rdquo;</span>
+        {rest}
+      </div>
+    ),
+  });
+  const fItems: Item[] = [
+    ...crypto.map((c) => ({ tone: verdictLabel(c.verdict, lang).tone, key: `c-${c.id}`, node: <CryptoClaim c={c} lang={lang} /> })),
+    ...postCrypto.map((c) => ({ tone: verdictLabel(c.verdict, lang).tone, key: `pc-${c.id}${c.quote}`, node: <CryptoClaim c={c} lang={lang} /> })),
+    ...postItems.map((c) => quoteItem(`pi-${c.quote}${c.detail}`, verdictLabel(c.verdict, lang), c.quote, <span key="d" className="text-ink-soft">{c.detail}</span>)),
+    ...(pc?.targets ?? []).map((x) =>
+      quoteItem(
+        `tg-${x.quote}`,
+        { label: t("Price target: a prediction, never rated", "Preço-alvo: previsão, nunca avaliada"), tone: "neutral" },
+        x.quote,
+        x.price_at_check_usd !== null ? (
+          <span key="p" className="text-ink-soft">{t("CoinGecko price at the check", "Preço na CoinGecko na checagem")}: {fmt(x.price_at_check_usd, "USD", lang)}</span>
+        ) : null,
+      ),
+    ),
+    ...defi.map((c) =>
+      quoteItem(`df-${c.metric}${c.protocol.slug}${c.claimed_value}`, verdictLabel(c.verdict, lang), c.quote, <span key="d" className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.data_source}.</span>),
+    ),
+    ...br.map((c) =>
+      quoteItem(
+        `br-${c.metric}${c.asset}${c.claimed_value}`,
+        verdictLabel(c.verdict, lang),
+        c.quote,
+        <span key="d" className="text-ink-soft">{c.detail}{c.data_source ? ` ${t("Source", "Fonte")}: ${c.data_source}.` : ""}</span>,
+        c.divergence ? <span key="v" className="text-ink-soft">{divergenceText(c.divergence, lang)}</span> : null,
+      ),
+    ),
+    ...invest.map((q) => {
+      const o = officialByQuote.get(q);
+      return quoteItem(
+        `iv-${q}`,
+        officialLabel(o?.verdict ?? null, lang),
+        q,
+        o?.excerpt && o.url ? (
+          <span key="e" className="text-ink-soft">
+            {t("Official record", "Registro oficial")}: &ldquo;{o.excerpt}&rdquo; (<a href={o.url} className="underline" target="_blank" rel="noreferrer">{o.title ?? new URL(o.url).hostname}</a>)
+          </span>
+        ) : null,
+        <span key="d" className="text-ink-soft">{o ? o.detail : t("An investment amount. It was not searched in official sources in this report.", "Valor de investimento. Não foi buscado em fontes oficiais neste laudo.")}</span>,
+      );
+    }),
+    ...context.map((c) =>
+      quoteItem(`cx-${c.ticker}`, { label: t("Market context", "Contexto de mercado"), tone: "neutral" }, c.quote, <span key="d" className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.source}.</span>),
+    ),
+  ];
+  const cItems: Item[] = (cb?.rules ?? []).map((x) => ({
+    tone: complianceTone(x.result),
+    key: `r-${x.rule}`,
+    node: (
+      <div className="flex flex-col gap-1 rounded-xl border border-line p-4 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{x.name}</span>
+          <Badge label={complianceResult(x.result, lang)} tone={complianceTone(x.result)} />
+        </div>
+        {x.detail && <span className="text-ink-soft">{x.detail}</span>}
+        {x.quotes.slice(0, 3).map((q) => <span key={q} className="italic">&ldquo;{q}&rdquo;</span>)}
+      </div>
+    ),
+  }));
+
   return (
     <div className="flex flex-1 flex-col">
       <main lang={lang === "pt" ? "pt-BR" : "en"} className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
@@ -146,17 +286,6 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
           <ReportNav entry={{ id, kind: "article", title: reportTitle(r.input.article_url, r.input.text), checked_at: r.created_at }} />
           <p className="font-mono text-xs uppercase tracking-wider text-accent">{t("DAMMA report · page 1 of 2", "Laudo DAMMA · página 1 de 2")}</p>
           <h1 className="text-3xl font-semibold">{t("What we found in this content", "O que encontramos neste conteúdo")}</h1>
-          {coverage && (
-            <p className="rounded-xl bg-accent-soft px-4 py-3 text-sm">
-              <span className="font-semibold text-accent">{t("Coverage", "Cobertura")}: </span>
-              {coverage.sentence}{" "}
-              {outside > 0 && (
-                <Link href={`/report/${id}/outside`} className="font-medium text-accent underline">
-                  {t("See what is outside the blocks", "Ver o que ficou fora dos blocos")} &rarr;
-                </Link>
-              )}
-            </p>
-          )}
           <div className={`flex flex-col gap-3 rounded-2xl p-5 ${TONE[h.tone].split(" ")[0]}`}>
             <span className={`w-fit rounded-full bg-card px-3 py-0.5 text-sm font-semibold ${TONE[h.tone].split(" ")[1]}`}>{h.tag}</span>
             <p className="text-2xl font-semibold">{h.text}</p>
@@ -204,153 +333,75 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
         )}
 
         <Block
+          id={id}
+          lang={lang}
           name={t("Journalistic", "Jornalístico")}
           subtitle={t("Factual statements in the content and the source it gives.", "Afirmações factuais do conteúdo e a fonte que ele dá.")}
           ran={plan?.journalistic?.run ?? !!jb}
-        >
-          {jb && jb.summary && jb.summary.supported + jb.summary.refuted > 0 && (
-            <p className="text-sm">
-              {t(
-                `${jb.summary.supported} supported and ${jb.summary.refuted} refuted by official records. No single score for the content.`,
-                `${jb.summary.supported} confirmada(s) e ${jb.summary.refuted} desmentida(s) por registros oficiais. Não há nota única para o conteúdo.`,
+          items={jItems}
+          before={
+            <>
+              {jb && jb.summary && jb.summary.supported + jb.summary.refuted > 0 && (
+                <p className="text-sm">
+                  {t(
+                    `${jb.summary.supported} supported and ${jb.summary.refuted} refuted by official records. No single score for the content.`,
+                    `${jb.summary.supported} confirmada(s) e ${jb.summary.refuted} desmentida(s) por registros oficiais. Não há nota única para o conteúdo.`,
+                  )}
+                </p>
               )}
-            </p>
-          )}
-          {facts.length === 0 && <p className="text-sm text-ink-soft">{t("No factual statement to show on this page.", "Nenhuma afirmação factual para mostrar nesta página.")}</p>}
-          <ul className="flex flex-col gap-3">
-            {facts.map((f) => (
-              <li key={f.id} className="flex flex-col gap-1 rounded-xl border border-line p-4 text-sm">
-                <div className="flex flex-wrap gap-2">
-                  {f.verdict !== "insufficient_evidence" && <Badge {...factLabel(f.verdict, lang)} />}
-                  {f.calculation && <Badge {...calcLabel(f.calculation.consistent, lang)} />}
-                </div>
-                <span className="italic">&ldquo;{f.quote}&rdquo;</span>
-                {f.calculation && <span className="text-ink-soft">{f.calculation.detail} {t("This checks only the arithmetic, not whether the values are true.", "Isso confere só a conta, não se os valores são verdadeiros.")}</span>}
-                <span className="text-ink-soft">{t("Source in the content", "Fonte no conteúdo")}: {f.source_in_text ?? t("none given", "nenhuma")}</span>
-                {f.evidence?.map((e) => (
-                  <span key={e.source + e.record} className="text-ink-soft">{t("Official record", "Registro oficial")}: {e.source}, {e.record}.</span>
-                ))}
-              </li>
-            ))}
-          </ul>
-          {jb?.cvm_companies?.map((c) => (
-            <div key={c.ticker} className="flex flex-col gap-1 rounded-xl border border-line p-4 text-sm">
-              <Badge label={t("Company registration (CVM)", "Registro da empresa (CVM)")} tone="neutral" />
-              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
-              <span className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.source}.</span>
-            </div>
-          ))}
-        </Block>
+              {facts.length === 0 && <p className="text-sm text-ink-soft">{t("No factual statement to show on this page.", "Nenhuma afirmação factual para mostrar nesta página.")}</p>}
+            </>
+          }
+        />
 
         <Block
+          id={id}
+          lang={lang}
           name="Finews"
           subtitle={t("Market numbers compared with public data at the time of publication.", "Números de mercado comparados com dados públicos na hora da publicação.")}
           ran
-        >
-          {!finaRan && <p className="text-sm text-ink-soft">{t("This content has no market numbers to compare.", "Este conteúdo não tem números de mercado para comparar.")}</p>}
-          {crypto.map((c) => <CryptoClaim key={c.id} c={c} lang={lang} />)}
-          {postCrypto.map((c) => <CryptoClaim key={c.id + c.quote} c={c} lang={lang} />)}
-          {pc?.filing && (
-            <p className="text-sm text-ink-soft">
-              SEC EDGAR: {pc.filing.form} {pc.filing.filer}, {t("position on", "posição em")} {pc.filing.period}, {t("filed on", "entregue em")} {pc.filing.filing_date}.{" "}
-              <a className="underline" href={pc.filing.url} target="_blank" rel="noreferrer">{t("Filing", "Documento")}</a>
-            </p>
-          )}
-          {postItems.map((c) => (
-            <div key={c.quote + c.detail} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
-              <Badge {...verdictLabel(c.verdict, lang)} />
-              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
-              <span className="text-ink-soft">{c.detail}</span>
-            </div>
-          ))}
-          {(pc?.targets ?? []).map((x) => (
-            <div key={x.quote} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
-              <Badge label={t("Price target: a prediction, never rated", "Preço-alvo: previsão, nunca avaliada")} tone="neutral" />
-              <span className="italic">&ldquo;{x.quote}&rdquo;</span>
-              {x.price_at_check_usd !== null && (
-                <span className="text-ink-soft">{t("CoinGecko price at the check", "Preço na CoinGecko na checagem")}: {fmt(x.price_at_check_usd, "USD", lang)}</span>
-              )}
-            </div>
-          ))}
-          {defi.map((c) => (
-            <div key={c.metric + c.protocol.slug + c.claimed_value} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
-              <Badge {...verdictLabel(c.verdict, lang)} />
-              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
-              <span className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.data_source}.</span>
-            </div>
-          ))}
-          {br.map((c) => (
-            <div key={c.metric + c.asset + c.claimed_value} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
-              <Badge {...verdictLabel(c.verdict, lang)} />
-              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
-              <span className="text-ink-soft">{c.detail}{c.data_source ? ` ${t("Source", "Fonte")}: ${c.data_source}.` : ""}</span>
-              {c.divergence && <span className="text-ink-soft">{divergenceText(c.divergence, lang)}</span>}
-            </div>
-          ))}
-          {invest.map((q) => {
-            const o = officialByQuote.get(q);
-            return (
-              <div key={q} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
-                <Badge {...officialLabel(o?.verdict ?? null, lang)} />
-                <span className="italic">&ldquo;{q}&rdquo;</span>
-                {o?.excerpt && o.url && (
-                  <span className="text-ink-soft">
-                    {t("Official record", "Registro oficial")}: &ldquo;{o.excerpt}&rdquo; (<a href={o.url} className="underline" target="_blank" rel="noreferrer">{o.title ?? new URL(o.url).hostname}</a>)
-                  </span>
-                )}
-                <span className="text-ink-soft">{o ? o.detail : t("An investment amount. It was not searched in official sources in this report.", "Valor de investimento. Não foi buscado em fontes oficiais neste laudo.")}</span>
-              </div>
-            );
-          })}
-          {context.map((c) => (
-            <div key={c.ticker} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
-              <Badge label={t("Market context", "Contexto de mercado")} tone="neutral" />
-              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
-              <span className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.source}.</span>
-            </div>
-          ))}
-        </Block>
+          items={fItems}
+          before={!finaRan && <p className="text-sm text-ink-soft">{t("This content has no market numbers to compare.", "Este conteúdo não tem números de mercado para comparar.")}</p>}
+          after={
+            pc?.filing && (
+              <p className="text-sm text-ink-soft">
+                SEC EDGAR: {pc.filing.form} {pc.filing.filer}, {t("position on", "posição em")} {pc.filing.period}, {t("filed on", "entregue em")} {pc.filing.filing_date}.{" "}
+                <a className="underline" href={pc.filing.url} target="_blank" rel="noreferrer">{t("Filing", "Documento")}</a>
+              </p>
+            )
+          }
+        />
 
         <Block
+          id={id}
+          lang={lang}
           name="Compliance"
           subtitle={t("Interests and persuasion in the content. Context, never a verdict about a person.", "Interesses e persuasão no conteúdo. Contexto, nunca um veredito sobre uma pessoa.")}
           ran={plan?.compliance?.run ?? !!cb}
-        >
-          {cb && (
-            <ul className="flex flex-col gap-3 text-sm">
-              {cb.rules.map((x) => (
-                <li key={x.rule} className="flex flex-col gap-1 rounded-xl border border-line p-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{x.name}</span>
-                    <Badge label={complianceResult(x.result, lang)} tone={complianceTone(x.result)} />
+          items={cItems}
+          after={
+            authors ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-line p-4 text-sm">
+                <span className="font-medium">{t("Authors", "Autores")}</span>
+                {authors.items.length === 0 && <span className="text-ink-soft">{t("The content and the page do not say who wrote it.", "O conteúdo e a página não dizem quem escreveu.")}</span>}
+                {authors.items.map((a) => (
+                  <div key={a.kind + a.name} className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{a.name}</span>
+                      <span className="text-ink-soft">({a.from})</span>
+                      <Badge {...cvmLabel(a.cvm.result, lang)} />
+                    </div>
+                    <span className="text-ink-soft">{a.cvm.detail}</span>
                   </div>
-                  {x.detail && <span className="text-ink-soft">{x.detail}</span>}
-                  {x.quotes.slice(0, 3).map((q) => <span key={q} className="italic">&ldquo;{q}&rdquo;</span>)}
-                </li>
-              ))}
-            </ul>
-          )}
-          {authors ? (
-            <div className="flex flex-col gap-3 rounded-xl border border-line p-4 text-sm">
-              <span className="font-medium">{t("Authors", "Autores")}</span>
-              {authors.items.length === 0 && <span className="text-ink-soft">{t("The content and the page do not say who wrote it.", "O conteúdo e a página não dizem quem escreveu.")}</span>}
-              {authors.items.map((a) => (
-                <div key={a.kind + a.name} className="flex flex-col gap-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{a.name}</span>
-                    <span className="text-ink-soft">({a.from})</span>
-                    <Badge {...cvmLabel(a.cvm.result, lang)} />
-                  </div>
-                  <span className="text-ink-soft">{a.cvm.detail}</span>
-                </div>
-              ))}
-              {authors.history && <span className="text-ink-soft">{t("History in DAMMA", "Histórico na DAMMA")}: {authors.history}</span>}
-              <span className="text-xs text-ink-soft">{authors.note} {t("Source", "Fonte")}: {authors.source}.</span>
-            </div>
-          ) : (
-            rep && <p className="text-sm text-ink-soft">{t("Track record", "Histórico")}: {rep.verdict}</p>
-          )}
-        </Block>
+                ))}
+                {authors.history && <span className="text-ink-soft">{t("History in DAMMA", "Histórico na DAMMA")}: {authors.history}</span>}
+                <span className="text-xs text-ink-soft">{authors.note} {t("Source", "Fonte")}: {authors.source}.</span>
+              </div>
+            ) : (
+              rep && <p className="text-sm text-ink-soft">{t("Track record", "Histórico")}: {rep.verdict}</p>
+            )
+          }
+        />
 
         {outside > 0 && (
           <Link
@@ -365,6 +416,18 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
             </span>
             <span className="text-2xl text-accent" aria-hidden>&rarr;</span>
           </Link>
+        )}
+
+        {coverage && (
+          <p className="rounded-xl bg-accent-soft px-4 py-3 text-sm">
+            <span className="font-semibold text-accent">{t("Coverage", "Cobertura")}: </span>
+            {coverage.sentence}{" "}
+            {outside > 0 && (
+              <Link href={`/report/${id}/outside`} className="font-medium text-accent underline">
+                {t("See what is outside the blocks", "Ver o que ficou fora dos blocos")} &rarr;
+              </Link>
+            )}
+          </p>
         )}
 
         <section className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5 text-sm">

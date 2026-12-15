@@ -53,7 +53,7 @@ export function factLabel(v: string | undefined, lang: ReportLang): { label: str
 
 /** Compliance results are context, never a verdict: only "attention" or "nothing found". */
 export function complianceTone(result: string): Tone {
-  if (result === "differs" || result === "found" || result === "not_declared") return "warn";
+  if (result === "differs" || result === "found") return "warn";
   if (result === "matches" || result === "declared" || result === "none_found") return "ok";
   return "neutral";
 }
@@ -65,7 +65,8 @@ export function complianceResult(result: string, lang: ReportLang): string {
     differs: t("differs", "não bate"),
     not_checked: t("not checked", "não checado"),
     declared: t("declared", "declarado"),
-    not_declared: t("not declared", "não declarado"),
+    // Means the text does not say, not that there is no conflict: neutral, never "no conflict" (15/12/2026).
+    not_declared: t("nothing declared", "nada declarado"),
     not_applicable: t("not applicable", "não se aplica"),
     found: t("found", "encontrado"),
     none_found: t("none found", "nada encontrado"),
