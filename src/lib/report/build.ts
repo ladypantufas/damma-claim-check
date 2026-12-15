@@ -20,6 +20,8 @@ import { detectLang, type ReportLang } from "../lang";
 import { blocksLabel, defaultBlocks, planBlocks, reputationalBlock, synthesis, type BlockConfig, type BlockName, type BlockPlan, type ReputationalBlock } from "./blocks";
 import { outletOf } from "./store";
 import { trackRecord, type TrackRecord } from "./track-record";
+import { officialChecks, type OfficialResult } from "../official/search";
+import { isInvestmentQuote } from "../official/investment";
 import { cvmConsultants, type ConsultantRecord } from "../cvm/consultants";
 import { cvmCompanyLines } from "../cvm/companies";
 import { authorsSection, type AuthorsSection } from "../compliance/authors";
@@ -139,7 +141,7 @@ function assemble(
   checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean; found_by_models: string[] })[],
   notCheckable: (NotCheckable & { level_context: unknown })[],
   check: { started_at: string; finished_at: string },
-  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null; defi?: DefiCheckedClaim[] | null; context?: MarketContextItem[] | null; compliance?: ComplianceBlock | null; coverage?: Coverage | null; lang?: ReportLang; post?: PostChecks | null; authors?: AuthorsSection | null },
+  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null; defi?: DefiCheckedClaim[] | null; context?: MarketContextItem[] | null; compliance?: ComplianceBlock | null; coverage?: Coverage | null; lang?: ReportLang; post?: PostChecks | null; authors?: AuthorsSection | null; official?: OfficialResult[] | null },
 ) {
   const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
   const br = step4.brMarket ?? [];
@@ -245,6 +247,7 @@ function assemble(
       step4_reputational_block: step4.reputational,
       step4_compliance_block: step4.compliance ?? null,
       ...(step4.authors ? { step4_authors: step4.authors } : {}),
+      ...(step4.official?.length ? { step4_official_search: { items: step4.official, note: "Searched on official sites only; the excerpt is checked on the page. Indicates, never concludes." } } : {}),
       ...(step4.post ? { step4_post_checks: step4.post } : {}),
       step4_news_block: {
         tolerances: TOLERANCES,
@@ -289,6 +292,8 @@ interface Deps {
   prediction?: typeof predictionContext;
   /** CVM registry of securities consultants (authors in Compliance, 15/12/2026). */
   consultants?: () => Promise<ConsultantRecord[]>;
+  /** Search in official sources for investment statements (15/12/2026). */
+  official?: typeof officialChecks;
   /** The stored post check of the same text (input.post_report_id), loaded by the route. */
   post?: PostReport | null;
 }
@@ -301,7 +306,7 @@ export async function buildReport(
   provenance: ProvenanceResult,
   deps: Deps = {},
 ): Promise<StoredReport> {
-  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims, defiCheck = checkDefiClaims, companies = marketContext, defiProtocols = solanaProtocols, prediction = predictionContext, post = null, consultants = cvmConsultants } = deps;
+  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims, defiCheck = checkDefiClaims, companies = marketContext, defiProtocols = solanaProtocols, prediction = predictionContext, post = null, consultants = cvmConsultants, official: searchOfficial = officialChecks } = deps;
   // Only the article body is checked (step 1a): ads and headlines of other articles are not the author's claims.
   const brClaims = findBrClaims(provenance.segmentation?.article_text ?? input.text);
   const articleClaims = checkedInput(reviewed, provenance);
@@ -436,6 +441,18 @@ export async function buildReport(
   const compliance = plan.compliance.run ? complianceBlock(provenance, provenance.segmentation?.article_text ?? input.text, lang) : null;
   // Coverage map: what the blocks that ran resolve, and what is outside every block that exists today.
   const done = (v: string) => v !== "inconclusive" && v !== "not_checked";
+  // Investment statements with an amount that no data block checked: searched on official sites
+  // (15/12/2026, Bianca). OFFICIAL_SEARCH=off turns it off; a failure never blocks the report.
+  const brDone = (q: string) => (brMarket ?? []).some((c) => done(c.verdict) && (q.includes(c.quote) || c.quote.includes(q)));
+  const investQuotes = [...new Set(facts.map((f) => f.quote))].filter((q) => isInvestmentQuote(q) && !brDone(q));
+  let officialResults: OfficialResult[] | null = null;
+  if (investQuotes.length && process.env.OFFICIAL_SEARCH?.trim().toLowerCase() !== "off") {
+    try {
+      officialResults = await searchOfficial(investQuotes, input.published_at, { lang });
+    } catch {
+      officialResults = null;
+    }
+  }
   const coverage = coverageMap({
     resolved: {
       news: checked.filter((c) => done(c.verdict)).map((c) => c.quote),
@@ -443,11 +460,12 @@ export async function buildReport(
       br_market: (brMarket ?? []).filter((c) => done(c.verdict)).map((c) => c.quote),
       defi: (defi ?? []).filter((c) => done(c.verdict)).map((c) => c.quote),
       journalistic: (journalistic?.facts ?? []).filter((f) => f.evidence.length > 0 || f.calculation).map((f) => f.quote),
+      official: (officialResults ?? []).filter((o) => o.verdict === "matches" || o.verdict === "differs").map((o) => o.quote),
     },
     unresolvedFacts: facts.map((f) => f.quote).filter((q) => !(brMarket ?? []).some((c) => done(c.verdict) && (q.includes(c.quote) || c.quote.includes(q)))),
     opinions: notCheckable.filter((n) => n.reason === "opinion_or_prediction").map((n) => n.quote),
   }, lang);
   const finished_at = now().toISOString();
-  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket, defi, context, compliance, coverage, lang, post: postPart, authors });
+  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket, defi, context, compliance, coverage, lang, post: postPart, authors, official: officialResults });
   return { report, sha256: sha256Hex(canonicalJson(report)) };
 }

@@ -19,7 +19,7 @@ import { reportTitle } from "@/lib/history";
 import { tr } from "@/lib/lang";
 import {
   type Tone, langOf, verdictLabel, factLabel, calcLabel, complianceTone, complianceResult,
-  headline, keepInMind, outsideCount, when,
+  headline, keepInMind, outsideCount, when, investmentItems,
 } from "@/lib/report/view";
 
 type CheckedClaim = import("@/lib/check/engine").CheckedClaim;
@@ -50,6 +50,14 @@ function cvmLabel(r: import("@/lib/compliance/authors").CvmLookup, lang: Lang): 
   if (r === "registered_inactive") return { label: t("Name in the CVM registry, inactive", "Nome no cadastro da CVM, inativo"), tone: "neutral" };
   if (r === "not_found") return { label: t("Not in the CVM consultant registry", "Fora do cadastro de consultores da CVM"), tone: "neutral" };
   return { label: t("CVM registry not read", "Cadastro da CVM não lido"), tone: "neutral" };
+}
+
+function officialLabel(v: import("@/lib/official/search").OfficialVerdict | null, lang: Lang): { label: string; tone: Tone } {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
+  if (v === "matches") return { label: t("Official record matches", "Registro oficial confere"), tone: "ok" };
+  if (v === "differs") return { label: t("Official record differs", "Registro oficial diverge"), tone: "warn" };
+  if (v === "not_found") return { label: t("Investment, no official record found", "Investimento, sem registro oficial encontrado"), tone: "neutral" };
+  return { label: t("Investment, not checked", "Investimento, não conferido"), tone: "neutral" };
 }
 
 function Block({ name, subtitle, ran, children }: { name: string; subtitle: string; ran: boolean; children: React.ReactNode }) {
@@ -126,7 +134,9 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const postItems = [...(pc?.stock_claims ?? []), ...(pc?.br_bonds ?? [])];
   const postCrypto = pc?.market_claims ?? [];
   const context = (r.steps as { step4_market_context?: { items: import("@/lib/market-br/companies").MarketContextItem[] } }).step4_market_context?.items ?? [];
-  const finaRan = context.length > 0 || crypto.length > 0 || br.length > 0 || defi.length > 0 || postItems.length > 0 || postCrypto.length > 0 || (pc?.targets.length ?? 0) > 0;
+  const invest = investmentItems(r);
+  const officialByQuote = new Map(((r.steps as { step4_official_search?: { items: import("@/lib/official/search").OfficialResult[] } }).step4_official_search?.items ?? []).map((o) => [o.quote, o]));
+  const finaRan = invest.length > 0 || context.length > 0 || crypto.length > 0 || br.length > 0 || defi.length > 0 || postItems.length > 0 || postCrypto.length > 0 || (pc?.targets.length ?? 0) > 0;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -277,6 +287,21 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
               {c.divergence && <span className="text-ink-soft">{divergenceText(c.divergence, lang)}</span>}
             </div>
           ))}
+          {invest.map((q) => {
+            const o = officialByQuote.get(q);
+            return (
+              <div key={q} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
+                <Badge {...officialLabel(o?.verdict ?? null, lang)} />
+                <span className="italic">&ldquo;{q}&rdquo;</span>
+                {o?.excerpt && o.url && (
+                  <span className="text-ink-soft">
+                    {t("Official record", "Registro oficial")}: &ldquo;{o.excerpt}&rdquo; (<a href={o.url} className="underline" target="_blank" rel="noreferrer">{o.title ?? new URL(o.url).hostname}</a>)
+                  </span>
+                )}
+                <span className="text-ink-soft">{o ? o.detail : t("An investment amount. It was not searched in official sources in this report.", "Valor de investimento. Não foi buscado em fontes oficiais neste laudo.")}</span>
+              </div>
+            );
+          })}
           {context.map((c) => (
             <div key={c.ticker} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
               <Badge label={t("Market context", "Contexto de mercado")} tone="neutral" />
