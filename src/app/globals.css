@@ -18,6 +18,7 @@
   --wine: #7f171d;
   --clay: #d4794a; /* mosaic accent from the 28/11 identity board */
   --cream: #f6e9df;
+  --hero-ink: var(--clay); /* hero headline and word pairs */
 }
 
 @theme inline {

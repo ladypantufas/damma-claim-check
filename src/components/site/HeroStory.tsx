@@ -111,12 +111,13 @@ export function HeroStory() {
     >
       <div className="sticky top-(--nav-h) h-[calc(100svh-var(--nav-h))] overflow-hidden">
         <div ref={film} className="absolute inset-3 overflow-hidden rounded-3xl bg-film">
-          <LightTunnel progress={progress} still={reduced} className="absolute inset-0 h-full w-full" />
+          {/* Toned down (15/12/2026) so the hero text reads on top of the brightest light. */}
+          <LightTunnel progress={progress} still={reduced} className="absolute inset-0 h-full w-full [filter:contrast(0.7)_brightness(0.55)]" />
           {/* Soft vignette so the text reads on top of the light. */}
-          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(12,8,9,0.75)_100%)]" />
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(12,8,9,0.25)_0%,rgba(12,8,9,0.8)_100%)]" />
         </div>
 
-        <div className="relative z-10 flex h-full flex-col px-6 text-paper sm:px-10">
+        <div className="relative z-10 flex h-full flex-col px-6 text-(--hero-ink) sm:px-10">
           {/* 1. Title */}
           <h1 className={`display pointer-events-none absolute inset-x-6 flex flex-col gap-2 text-[clamp(3rem,8.5vw,8.5rem)] sm:inset-x-10 md:flex-row md:justify-between ${reduced ? "top-[14%]" : "top-1/2 -translate-y-1/2"}`}>
             <span ref={left} className="block will-change-[translate,opacity,filter]">{heading[0]}</span>
@@ -133,7 +134,7 @@ export function HeroStory() {
               </div>
               <div className="flex flex-col items-start">
                 {WORDS.map((w, i) => (
-                  <span key={w[1]} ref={(n) => { words.current[i * 2 + 1] = n; }} className="block text-paper/60 opacity-0">{lang === "pt" ? w[3] : w[1]}</span>
+                  <span key={w[1]} ref={(n) => { words.current[i * 2 + 1] = n; }} className="block text-paper/75 opacity-0">{lang === "pt" ? w[3] : w[1]}</span>
                 ))}
               </div>
             </div>
