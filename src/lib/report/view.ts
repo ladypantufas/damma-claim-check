@@ -6,6 +6,7 @@
 
 import type { StoredReport } from "./build";
 import { tr, type ReportLang } from "../lang";
+import { isInvestmentQuote } from "../official/investment";
 
 export type Report = StoredReport["report"];
 
@@ -32,6 +33,13 @@ export function verdictLabel(v: string, lang: ReportLang): { label: string; tone
 }
 
 /** Result of a factual statement against an official record. */
+/** Calculator badge (15/12/2026): the text's own arithmetic, never a verdict on the facts. */
+export function calcLabel(consistent: boolean, lang: ReportLang): { label: string; tone: Tone } {
+  return consistent
+    ? { label: tr(lang, "✓ The math adds up", "✓ A conta fecha"), tone: "ok" }
+    : { label: tr(lang, "✗ The math does not add up", "✗ A conta não fecha"), tone: "warn" };
+}
+
 export function factLabel(v: string | undefined, lang: ReportLang): { label: string; tone: Tone } {
   const t = (en: string, pt: string) => tr(lang, en, pt);
   switch (v) {
@@ -103,8 +111,10 @@ export function keepInMind(r: Report): string[] {
   if (s3.author.status === "third_party" && r.input.author_handle) out.push(t(`Posted by ${r.input.author_handle}, which is not the official account of the token(s) mentioned.`, `Publicado por ${r.input.author_handle}, que não é a conta oficial do(s) token(s) citado(s).`));
   if (s3.conflict_of_interest.status === "not_declared") out.push(t("The text does not say whether the author holds, or was paid to promote, these assets.", "O texto não diz se o autor tem, ou foi pago para divulgar, esses ativos."));
   if (s3.conflict_of_interest.status === "declared") out.push(t("The text declares a possible conflict of interest (see Compliance).", "O texto declara um possível conflito de interesse (veja Compliance)."));
+  const calc = r.steps.step4_journalistic_block?.calculations?.inconsistent ?? 0;
+  if (calc) out.push(t(`${calc} calculation(s) in the text do not add up with the text's own numbers (see Journalistic).`, `${calc} conta(s) do texto não fecham com os próprios números do texto (veja Jornalístico).`));
   const im = imprecise(r);
-  if (im) out.push(t(`${im} statement(s) use a real number in a way that is imprecise or misleading (see FinaNews).`, `${im} afirmação(ões) usam um número real de forma imprecisa ou enganosa (veja FinaNews).`));
+  if (im) out.push(t(`${im} statement(s) use a real number in a way that is imprecise or misleading (see Finews).`, `${im} afirmação(ões) usam um número real de forma imprecisa ou enganosa (veja Finews).`));
   const own = r.steps.step4_post_checks?.interested_source;
   if (own) out.push(own);
   for (const x of r.steps.step4_post_checks?.risk_signals ?? []) out.push(`$${x.ticker}: ${x.detail}`);
@@ -113,13 +123,32 @@ export function keepInMind(r: Report): string[] {
   return out;
 }
 
+/**
+ * Investment statements with an amount that no block checked (15/12/2026, Bianca: "todos inferem
+ * em investimentos"): shown in Finews as investment, marked as not checked, instead of page 2.
+ * No official source for them is connected in this version.
+ */
+export function investmentItems(r: Report): string[] {
+  const onPage1 = new Set((r.steps.step4_journalistic_block?.facts ?? []).filter((f) => f.verdict !== "insufficient_evidence" || f.calculation).map((f) => f.quote));
+  const quotes = [
+    ...(r.steps.step4_blocks?.coverage?.outside_blocks.items ?? []).map((i) => i.quote),
+    ...(r.steps.step4_journalistic_block?.facts ?? []).filter((f) => f.verdict === "insufficient_evidence" && !f.calculation).map((f) => f.quote),
+  ];
+  const searched = ((r.steps as { step4_official_search?: { items: { quote: string }[] } }).step4_official_search?.items ?? []).map((o) => o.quote);
+  return [...new Set([...searched, ...quotes])].filter((q) => !onPage1.has(q) && isInvestmentQuote(q));
+}
+
 /** What page 2 lists, without repeating a quote: statements outside every block (by topic),
  * factual statements with no official record, and statements that are not checkable. */
 export function outsideItems(r: Report) {
   const seen = new Set<string>();
-  const fresh = (q: string) => (seen.has(q) ? false : (seen.add(q), true));
-  const outsideBlocks = (r.steps.step4_blocks?.coverage?.outside_blocks.items ?? []).filter((i) => fresh(i.quote));
-  const noRecord = (r.steps.step4_journalistic_block?.facts ?? []).filter((f) => f.verdict === "insufficient_evidence" && fresh(f.quote));
+  // Investment statements are on page 1, in Finews (15/12/2026).
+  const invest = new Set(investmentItems(r));
+  const fresh = (q: string) => (seen.has(q) || invest.has(q) ? false : (seen.add(q), true));
+  // A fact whose own arithmetic was checked (calculator, 15/12/2026) is shown on page 1, not here.
+  const onPage1 = new Set((r.steps.step4_journalistic_block?.facts ?? []).filter((f) => f.verdict !== "insufficient_evidence" || f.calculation).map((f) => f.quote));
+  const outsideBlocks = (r.steps.step4_blocks?.coverage?.outside_blocks.items ?? []).filter((i) => !onPage1.has(i.quote) && fresh(i.quote));
+  const noRecord = (r.steps.step4_journalistic_block?.facts ?? []).filter((f) => f.verdict === "insufficient_evidence" && !f.calculation && fresh(f.quote));
   const notCheckable = r.steps.step4_news_block.not_checkable.filter((n) => fresh(n.quote));
   return { outsideBlocks, noRecord, notCheckable, count: seen.size };
 }

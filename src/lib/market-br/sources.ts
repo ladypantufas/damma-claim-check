@@ -13,12 +13,20 @@ import { cacheGet, cacheKey, cacheSet } from "../claims/cache";
 
 export const SELIC_TARGET_SERIES = 432;
 export const MINIMUM_WAGE_SERIES = 1619;
+/** Added 14/12/2026 (Bianca: more official sources in the report). IPCA is IBGE's, published in SGS. */
+export const IPCA_12M_SERIES = 13522;
+export const IPCA_MONTH_SERIES = 433;
+/** US dollar PTAX, selling rate, daily (R$). */
+export const PTAX_SELL_SERIES = 1;
 export const BCB_ATTRIBUTION = "Banco Central do Brasil, SGS (ODbL)";
 export const BRAPI_ATTRIBUTION = "brapi.dev";
 
 export interface DailyClose {
   date: string; // YYYY-MM-DD
   close: number;
+  /** Day's high and low (15/12/2026: "mínima" and "máxima" in the text). Missing in old cached bodies. */
+  high?: number | null;
+  low?: number | null;
 }
 
 const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
@@ -47,9 +55,9 @@ export async function dailyCloses(ticker: string, from: string, to: string): Pro
   const headers: Record<string, string> = {};
   if (process.env.BRAPI_API_KEY) headers.authorization = `Bearer ${process.env.BRAPI_API_KEY}`;
   const url = `https://brapi.dev/api/quote/${encodeURIComponent(ticker)}?interval=1d&startDate=${from}&endDate=${to}`;
-  const body = await cachedJson<{ results?: { historicalDataPrice?: { date: number; close: number | null }[] }[] }>(url, { headers });
+  const body = await cachedJson<{ results?: { historicalDataPrice?: { date: number; close: number | null; high?: number | null; low?: number | null }[] }[] }>(url, { headers });
   return (body.results?.[0]?.historicalDataPrice ?? [])
     .filter((p) => typeof p.close === "number")
-    .map((p) => ({ date: new Date(p.date * 1000).toISOString().slice(0, 10), close: p.close as number }))
+    .map((p) => ({ date: new Date(p.date * 1000).toISOString().slice(0, 10), close: p.close as number, high: typeof p.high === "number" ? p.high : null, low: typeof p.low === "number" ? p.low : null }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

@@ -12,7 +12,8 @@
 import type { AttributedStatement, FactStatement } from "../provenance/statements";
 import type { CitedSource } from "../provenance/sources";
 import { findAttribution } from "../text/attribution";
-import type { BrCheckedClaim } from "../market-br/check";
+import { calculationIn, type Calculation } from "./calc";
+import { isOfficialBrMetric, type BrCheckedClaim } from "../market-br/check";
 import { tr, type ReportLang } from "../lang";
 
 export interface JournalisticFact {
@@ -33,6 +34,8 @@ export interface JournalisticFact {
    * Shown so the reader does not take it as checked.
    */
   market_number_not_checked: boolean;
+  /** Calculator (15/12/2026): the text's own "from X to Y, Z%" arithmetic. Says nothing about whether X or Y are true. */
+  calculation?: Calculation | null;
 }
 
 const NUMBER = /(?:US\$|R\$|\$)\s?\d|\d[\d.,]*\s?%|\d[\d.,]*\s*(?:pontos|points)(?![\p{L}])/iu;
@@ -60,6 +63,10 @@ export interface JournalisticBlock {
   /** CF6: count per verdict. There is no single score for the text. */
   summary: Record<Cf4Verdict, number>;
   not_run: { rule: string; name: string; reason: string }[];
+  /** CVM registration of the companies the content names (15/12/2026). Context, not a verdict. */
+  cvm_companies?: import("../cvm/companies").CvmCompanyLine[];
+  /** Calculator totals (15/12/2026). */
+  calculations?: { checked: number; consistent: number; inconsistent: number };
 }
 
 const NOT_RUN = [
@@ -73,19 +80,24 @@ const NOT_RUN_PT = [
 ];
 
 
-const brMetricName: Record<string, string> = { selic_target: "Selic target", minimum_wage: "national minimum wage", weekly_change_pct: "weekly change", index_points: "Ibovespa points" };
+const brMetricName: Record<string, string> = { selic_target: "Selic target", minimum_wage: "national minimum wage", weekly_change_pct: "weekly change", index_points: "Ibovespa points", ipca_12m: "IPCA over 12 months", ipca_month: "monthly IPCA", usd_brl: "US dollar PTAX" };
 
 /** CF3 + CF4 for one fact from the Brazilian market checks of the same sentence. Only SGS records count (weight 1). */
-const brMetricNamePt: Record<string, string> = { selic_target: "meta Selic", minimum_wage: "salário mínimo nacional", weekly_change_pct: "variação semanal", index_points: "pontos do Ibovespa" };
+const brMetricNamePt: Record<string, string> = { selic_target: "meta Selic", minimum_wage: "salário mínimo nacional", weekly_change_pct: "variação semanal", index_points: "pontos do Ibovespa", ipca_12m: "IPCA em 12 meses", ipca_month: "IPCA do mês", usd_brl: "dólar PTAX" };
 
 function verdictFrom(quote: string, br: BrCheckedClaim[], lang: ReportLang = "en"): { verdict: Cf4Verdict; evidence: Cf3Evidence[]; note: string | null } {
   const t = (en: string, pt: string) => tr(lang, en, pt);
-  const hit = br.find((c) => (c.metric === "selic_target" || c.metric === "minimum_wage") && (quote.includes(c.quote) || c.quote.includes(quote)));
+  // One sentence can hold two official numbers (IPCA over 12 months and in the month, 14/12/2026):
+  // every record is evidence, and the verdict follows the weakest one (a wrong number is never hidden).
+  const ORDER = ["inaccurate", "differs_from_cited_source", "inconclusive", "not_checked", "confirmed"];
+  const hits = br
+    .filter((c) => isOfficialBrMetric(c.metric) && (quote.includes(c.quote) || c.quote.includes(quote)))
+    .sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict));
+  const hit = hits[0];
   if (!hit) return { verdict: "insufficient_evidence", evidence: [], note: null };
-  const evidence: Cf3Evidence[] =
-    hit.source_value === null
-      ? []
-      : [{ source: hit.data_source, record: (lang === "pt" ? brMetricNamePt : brMetricName)[hit.metric], value: hit.source_value, weight: 1, position: "before", detail: hit.detail }];
+  const evidence: Cf3Evidence[] = hits
+    .filter((h) => h.source_value !== null)
+    .map((h) => ({ source: h.data_source, record: (lang === "pt" ? brMetricNamePt : brMetricName)[h.metric], value: h.source_value as number, weight: 1, position: "before", detail: h.detail }));
   const v: Cf4Verdict =
     hit.verdict === "confirmed" ? "supported" : hit.verdict === "inaccurate" ? "refuted" : hit.verdict === "differs_from_cited_source" ? "conflicting_evidence_or_cherry_picking" : "insufficient_evidence";
   const note =
@@ -100,16 +112,23 @@ function verdictFrom(quote: string, br: BrCheckedClaim[], lang: ReportLang = "en
 }
 
 
-export function journalisticBlock(facts: FactStatement[], attributed: AttributedStatement[], links: CitedSource[], br: BrCheckedClaim[] = [], lang: ReportLang = "en"): JournalisticBlock {
+export function journalisticBlock(facts: FactStatement[], attributed: AttributedStatement[], links: CitedSource[], br: BrCheckedClaim[] = [], lang: ReportLang = "en", text = ""): JournalisticBlock {
   const t = (en: string, pt: string) => tr(lang, en, pt);
-  // Statements with an official record (Selic, minimum wage) come first: CF1 ranks facts with a number
+  // Statements with an official record (Selic, minimum wage, IPCA) come first: CF1 ranks facts with a number
   // that can be checked in a source above the others. A sentence the statements call missed is added.
-  const official = br.filter((c) => c.metric === "selic_target" || c.metric === "minimum_wage");
+  const official = br.filter((c) => isOfficialBrMetric(c.metric));
   const covers = (q: string, c: BrCheckedClaim) => q.includes(c.quote) || c.quote.includes(q);
+  // Then sentences with arithmetic the calculator can check (15/12/2026), including ones the statements call missed.
+  const hasOfficial = (q: string) => official.some((c) => covers(q, c));
+  const hasCalc = (q: string) => calculationIn(q) !== null;
+  const sentences = text.split(/(?<=[.!?;])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+  const missedCalc = sentences.filter((s) => hasCalc(s) && !hasOfficial(s) && !facts.some((f) => f.quote.includes(s) || s.includes(f.quote)));
   const ranked = [
-    ...facts.filter((f) => official.some((c) => covers(f.quote, c))),
-    ...official.filter((c) => !facts.some((f) => covers(f.quote, c))).map((c) => ({ quote: c.quote, kind: "number" }) as FactStatement),
-    ...facts.filter((f) => !official.some((c) => covers(f.quote, c))),
+    ...facts.filter((f) => hasOfficial(f.quote)),
+    ...[...new Set(official.filter((c) => !facts.some((f) => covers(f.quote, c))).map((c) => c.quote))].map((quote) => ({ quote, kind: "number" }) as FactStatement),
+    ...facts.filter((f) => !hasOfficial(f.quote) && hasCalc(f.quote)),
+    ...missedCalc.map((quote) => ({ quote, kind: "number" }) as FactStatement),
+    ...facts.filter((f) => !hasOfficial(f.quote) && !hasCalc(f.quote)),
   ];
   const list = ranked.slice(0, 5).map((f, i) => {
       const who = attributed.find((a) => a.quote === f.quote);
@@ -124,6 +143,7 @@ export function journalisticBlock(facts: FactStatement[], attributed: Attributed
             ? t(`attributed in the sentence ("${inSentence}")`, `atribuída na própria frase ("${inSentence}")`)
             : null;
       const cf = verdictFrom(f.quote, br, lang);
+      const calculation = calculationIn(f.quote, lang);
       const market = hasMarketNumber(f.quote) && cf.evidence.length === 0;
       const said = source_in_text ? t(`The text attributes this to ${source_in_text}.`, `O texto atribui isto a ${source_in_text}.`) : t("The text gives no source for this statement.", "O texto não dá fonte para esta afirmação.");
       const base = cf.note ? `${said} ${cf.note}` : `${said} ${t("No official record was found for it in this version: insufficient evidence.", "Nenhum registro oficial encontrado nesta versão: evidência insuficiente.")}`;
@@ -134,11 +154,14 @@ export function journalisticBlock(facts: FactStatement[], attributed: Attributed
         source_in_text,
         verdict: cf.verdict,
         evidence: cf.evidence,
-        detail: market ? `${base} ${t("It has a market number that no data block checked in this version.", "Tem número de mercado que nenhum bloco de dados checou nesta versão.")}` : base,
+        detail: [base, market ? t("It has a market number that no data block checked in this version.", "Tem número de mercado que nenhum bloco de dados checou nesta versão.") : "", calculation?.detail ?? ""].filter(Boolean).join(" "),
         market_number_not_checked: market,
+        ...(calculation ? { calculation } : {}),
       };
     });
   const summary: Record<Cf4Verdict, number> = { supported: 0, refuted: 0, insufficient_evidence: 0, conflicting_evidence_or_cherry_picking: 0 };
   for (const f of list) summary[f.verdict]++;
-  return { facts: list, summary, not_run: lang === "pt" ? NOT_RUN_PT : NOT_RUN };
+  const calcs = list.filter((f) => f.calculation);
+  const calculations = calcs.length ? { checked: calcs.length, consistent: calcs.filter((f) => f.calculation!.consistent).length, inconsistent: calcs.filter((f) => !f.calculation!.consistent).length } : undefined;
+  return { facts: list, summary, not_run: lang === "pt" ? NOT_RUN_PT : NOT_RUN, ...(calculations ? { calculations } : {}) };
 }

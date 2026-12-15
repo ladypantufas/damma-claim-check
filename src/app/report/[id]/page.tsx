@@ -1,6 +1,6 @@
 // Public report, page 1 (14/12/2026, Bianca): the result for the final reader, in the language
 // of the content. It opens with the coverage line, then the result, what to keep in mind and the
-// three blocks (Journalistic, FinaNews, Compliance). What stays outside the blocks goes to
+// three blocks (Journalistic, Finews, Compliance). What stays outside the blocks goes to
 // page 2 (/report/{id}/outside). The method is never shown here.
 // Presentation only: everything shown is derived from the stored report JSON.
 
@@ -18,8 +18,8 @@ import ReportNav from "@/components/ReportNav";
 import { reportTitle } from "@/lib/history";
 import { tr } from "@/lib/lang";
 import {
-  type Tone, langOf, verdictLabel, factLabel, complianceTone, complianceResult,
-  headline, keepInMind, outsideCount, when,
+  type Tone, langOf, verdictLabel, factLabel, calcLabel, complianceTone, complianceResult,
+  headline, keepInMind, outsideCount, when, investmentItems,
 } from "@/lib/report/view";
 
 type CheckedClaim = import("@/lib/check/engine").CheckedClaim;
@@ -43,6 +43,22 @@ const fmt = (v: number | null | undefined, unit: string, lang: Lang) =>
     : unit === "percent"
       ? `${Number(v.toFixed(2)).toLocaleString(lang === "pt" ? "pt-BR" : "en-US")}%`
       : `US$ ${v >= 1000 ? v.toLocaleString(lang === "pt" ? "pt-BR" : "en-US", { maximumFractionDigits: 0 }) : Number(v.toPrecision(4)).toLocaleString(lang === "pt" ? "pt-BR" : "en-US")}`;
+
+function cvmLabel(r: import("@/lib/compliance/authors").CvmLookup, lang: Lang): { label: string; tone: "neutral" } {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
+  if (r === "registered_active") return { label: t("Name in the CVM consultant registry", "Nome no cadastro de consultores da CVM"), tone: "neutral" };
+  if (r === "registered_inactive") return { label: t("Name in the CVM registry, inactive", "Nome no cadastro da CVM, inativo"), tone: "neutral" };
+  if (r === "not_found") return { label: t("Not in the CVM consultant registry", "Fora do cadastro de consultores da CVM"), tone: "neutral" };
+  return { label: t("CVM registry not read", "Cadastro da CVM não lido"), tone: "neutral" };
+}
+
+function officialLabel(v: import("@/lib/official/search").OfficialVerdict | null, lang: Lang): { label: string; tone: Tone } {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
+  if (v === "matches") return { label: t("Official record matches", "Registro oficial confere"), tone: "ok" };
+  if (v === "differs") return { label: t("Official record differs", "Registro oficial diverge"), tone: "warn" };
+  if (v === "not_found") return { label: t("Investment, no official record found", "Investimento, sem registro oficial encontrado"), tone: "neutral" };
+  return { label: t("Investment, not checked", "Investimento, não conferido"), tone: "neutral" };
+}
 
 function Block({ name, subtitle, ran, children }: { name: string; subtitle: string; ran: boolean; children: React.ReactNode }) {
   return (
@@ -107,15 +123,20 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const coverage = r.steps.step4_blocks?.coverage;
   const crypto = r.steps.step5_cross_check.claims;
   const br = r.steps.step4_br_market_block?.claims ?? [];
+  const defi = (r.steps as { step4_defi_block?: { claims: import("@/lib/defillama/check").DefiCheckedClaim[] } }).step4_defi_block?.claims ?? [];
   const jb = r.steps.step4_journalistic_block;
-  const facts = (jb?.facts ?? []).filter((f) => f.verdict !== "insufficient_evidence");
+  const facts = (jb?.facts ?? []).filter((f) => f.verdict !== "insufficient_evidence" || f.calculation);
   const cb = r.steps.step4_compliance_block;
   const rep = r.steps.step4_reputational_block;
+  const authors = (r.steps as { step4_authors?: import("@/lib/compliance/authors").AuthorsSection }).step4_authors ?? null;
   const outside = outsideCount(r);
   const pc = r.steps.step4_post_checks;
   const postItems = [...(pc?.stock_claims ?? []), ...(pc?.br_bonds ?? [])];
   const postCrypto = pc?.market_claims ?? [];
-  const finaRan = crypto.length > 0 || br.length > 0 || postItems.length > 0 || postCrypto.length > 0 || (pc?.targets.length ?? 0) > 0;
+  const context = (r.steps as { step4_market_context?: { items: import("@/lib/market-br/companies").MarketContextItem[] } }).step4_market_context?.items ?? [];
+  const invest = investmentItems(r);
+  const officialByQuote = new Map(((r.steps as { step4_official_search?: { items: import("@/lib/official/search").OfficialResult[] } }).step4_official_search?.items ?? []).map((o) => [o.quote, o]));
+  const finaRan = invest.length > 0 || context.length > 0 || crypto.length > 0 || br.length > 0 || defi.length > 0 || postItems.length > 0 || postCrypto.length > 0 || (pc?.targets.length ?? 0) > 0;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -199,8 +220,12 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
           <ul className="flex flex-col gap-3">
             {facts.map((f) => (
               <li key={f.id} className="flex flex-col gap-1 rounded-xl border border-line p-4 text-sm">
-                <Badge {...factLabel(f.verdict, lang)} />
+                <div className="flex flex-wrap gap-2">
+                  {f.verdict !== "insufficient_evidence" && <Badge {...factLabel(f.verdict, lang)} />}
+                  {f.calculation && <Badge {...calcLabel(f.calculation.consistent, lang)} />}
+                </div>
                 <span className="italic">&ldquo;{f.quote}&rdquo;</span>
+                {f.calculation && <span className="text-ink-soft">{f.calculation.detail} {t("This checks only the arithmetic, not whether the values are true.", "Isso confere só a conta, não se os valores são verdadeiros.")}</span>}
                 <span className="text-ink-soft">{t("Source in the content", "Fonte no conteúdo")}: {f.source_in_text ?? t("none given", "nenhuma")}</span>
                 {f.evidence?.map((e) => (
                   <span key={e.source + e.record} className="text-ink-soft">{t("Official record", "Registro oficial")}: {e.source}, {e.record}.</span>
@@ -208,10 +233,17 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
               </li>
             ))}
           </ul>
+          {jb?.cvm_companies?.map((c) => (
+            <div key={c.ticker} className="flex flex-col gap-1 rounded-xl border border-line p-4 text-sm">
+              <Badge label={t("Company registration (CVM)", "Registro da empresa (CVM)")} tone="neutral" />
+              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
+              <span className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.source}.</span>
+            </div>
+          ))}
         </Block>
 
         <Block
-          name="FinaNews"
+          name="Finews"
           subtitle={t("Market numbers compared with public data at the time of publication.", "Números de mercado comparados com dados públicos na hora da publicação.")}
           ran
         >
@@ -240,12 +272,41 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
               )}
             </div>
           ))}
+          {defi.map((c) => (
+            <div key={c.metric + c.protocol.slug + c.claimed_value} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
+              <Badge {...verdictLabel(c.verdict, lang)} />
+              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
+              <span className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.data_source}.</span>
+            </div>
+          ))}
           {br.map((c) => (
             <div key={c.metric + c.asset + c.claimed_value} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
               <Badge {...verdictLabel(c.verdict, lang)} />
               <span className="italic">&ldquo;{c.quote}&rdquo;</span>
               <span className="text-ink-soft">{c.detail}{c.data_source ? ` ${t("Source", "Fonte")}: ${c.data_source}.` : ""}</span>
               {c.divergence && <span className="text-ink-soft">{divergenceText(c.divergence, lang)}</span>}
+            </div>
+          ))}
+          {invest.map((q) => {
+            const o = officialByQuote.get(q);
+            return (
+              <div key={q} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
+                <Badge {...officialLabel(o?.verdict ?? null, lang)} />
+                <span className="italic">&ldquo;{q}&rdquo;</span>
+                {o?.excerpt && o.url && (
+                  <span className="text-ink-soft">
+                    {t("Official record", "Registro oficial")}: &ldquo;{o.excerpt}&rdquo; (<a href={o.url} className="underline" target="_blank" rel="noreferrer">{o.title ?? new URL(o.url).hostname}</a>)
+                  </span>
+                )}
+                <span className="text-ink-soft">{o ? o.detail : t("An investment amount. It was not searched in official sources in this report.", "Valor de investimento. Não foi buscado em fontes oficiais neste laudo.")}</span>
+              </div>
+            );
+          })}
+          {context.map((c) => (
+            <div key={c.ticker} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
+              <Badge label={t("Market context", "Contexto de mercado")} tone="neutral" />
+              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
+              <span className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.source}.</span>
             </div>
           ))}
         </Block>
@@ -263,12 +324,32 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
                     <span className="font-medium">{x.name}</span>
                     <Badge label={complianceResult(x.result, lang)} tone={complianceTone(x.result)} />
                   </div>
+                  {x.detail && <span className="text-ink-soft">{x.detail}</span>}
                   {x.quotes.slice(0, 3).map((q) => <span key={q} className="italic">&ldquo;{q}&rdquo;</span>)}
                 </li>
               ))}
             </ul>
           )}
-          {rep && <p className="text-sm text-ink-soft">{t("Track record", "Histórico")}: {rep.verdict}</p>}
+          {authors ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-line p-4 text-sm">
+              <span className="font-medium">{t("Authors", "Autores")}</span>
+              {authors.items.length === 0 && <span className="text-ink-soft">{t("The content and the page do not say who wrote it.", "O conteúdo e a página não dizem quem escreveu.")}</span>}
+              {authors.items.map((a) => (
+                <div key={a.kind + a.name} className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{a.name}</span>
+                    <span className="text-ink-soft">({a.from})</span>
+                    <Badge {...cvmLabel(a.cvm.result, lang)} />
+                  </div>
+                  <span className="text-ink-soft">{a.cvm.detail}</span>
+                </div>
+              ))}
+              {authors.history && <span className="text-ink-soft">{t("History in DAMMA", "Histórico na DAMMA")}: {authors.history}</span>}
+              <span className="text-xs text-ink-soft">{authors.note} {t("Source", "Fonte")}: {authors.source}.</span>
+            </div>
+          ) : (
+            rep && <p className="text-sm text-ink-soft">{t("Track record", "Histórico")}: {rep.verdict}</p>
+          )}
         </Block>
 
         {outside > 0 && (
