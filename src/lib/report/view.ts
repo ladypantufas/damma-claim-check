@@ -6,6 +6,7 @@
 
 import type { StoredReport } from "./build";
 import { tr, type ReportLang } from "../lang";
+import { isInvestmentQuote } from "../official/investment";
 
 export type Report = StoredReport["report"];
 
@@ -122,11 +123,28 @@ export function keepInMind(r: Report): string[] {
   return out;
 }
 
+/**
+ * Investment statements with an amount that no block checked (15/12/2026, Bianca: "todos inferem
+ * em investimentos"): shown in Finews as investment, marked as not checked, instead of page 2.
+ * No official source for them is connected in this version.
+ */
+export function investmentItems(r: Report): string[] {
+  const onPage1 = new Set((r.steps.step4_journalistic_block?.facts ?? []).filter((f) => f.verdict !== "insufficient_evidence" || f.calculation).map((f) => f.quote));
+  const quotes = [
+    ...(r.steps.step4_blocks?.coverage?.outside_blocks.items ?? []).map((i) => i.quote),
+    ...(r.steps.step4_journalistic_block?.facts ?? []).filter((f) => f.verdict === "insufficient_evidence" && !f.calculation).map((f) => f.quote),
+  ];
+  const searched = ((r.steps as { step4_official_search?: { items: { quote: string }[] } }).step4_official_search?.items ?? []).map((o) => o.quote);
+  return [...new Set([...searched, ...quotes])].filter((q) => !onPage1.has(q) && isInvestmentQuote(q));
+}
+
 /** What page 2 lists, without repeating a quote: statements outside every block (by topic),
  * factual statements with no official record, and statements that are not checkable. */
 export function outsideItems(r: Report) {
   const seen = new Set<string>();
-  const fresh = (q: string) => (seen.has(q) ? false : (seen.add(q), true));
+  // Investment statements are on page 1, in Finews (15/12/2026).
+  const invest = new Set(investmentItems(r));
+  const fresh = (q: string) => (seen.has(q) || invest.has(q) ? false : (seen.add(q), true));
   // A fact whose own arithmetic was checked (calculator, 15/12/2026) is shown on page 1, not here.
   const onPage1 = new Set((r.steps.step4_journalistic_block?.facts ?? []).filter((f) => f.verdict !== "insufficient_evidence" || f.calculation).map((f) => f.quote));
   const outsideBlocks = (r.steps.step4_blocks?.coverage?.outside_blocks.items ?? []).filter((i) => !onPage1.has(i.quote) && fresh(i.quote));

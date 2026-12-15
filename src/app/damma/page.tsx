@@ -10,6 +10,7 @@ import { checkLink, checkText } from "@/lib/wallet/run";
 import { DammaLogo } from "@/components/DammaLogo";
 import BlockPicker from "@/components/BlockPicker";
 import { useLang } from "@/lib/i18n";
+import { FRONT_PAGE_MESSAGE, isFrontPageUrl } from "@/lib/article/front-page";
 
 
 export default function DammaAccount() {
@@ -34,6 +35,11 @@ export default function DammaAccount() {
     setError(null);
     try {
       if (/^https?:\/\/\S+$/i.test(value)) {
+        if (isFrontPageUrl(value)) {
+          setError(t(FRONT_PAGE_MESSAGE.en, FRONT_PAGE_MESSAGE.pt));
+          setBusy(false);
+          return;
+        }
         const r = await checkLink(value, withAuthors ? handle() : null, withAuthors);
         router.push(`/report/${r.report_id}`);
       } else {

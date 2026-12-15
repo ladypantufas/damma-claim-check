@@ -85,8 +85,8 @@ export default function CheckPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ url: articleUrl.trim() }),
       });
-      const data = (await res.json()) as ArticleResponse & { social?: boolean };
-      if (!res.ok) throw new Error(data.social ? data.error : `${data.error ?? `HTTP ${res.status}`} You can still paste the text in the text box.`);
+      const data = (await res.json()) as ArticleResponse & { social?: boolean; front_page?: boolean };
+      if (!res.ok) throw new Error(data.social || data.front_page ? data.error : `${data.error ?? `HTTP ${res.status}`} You can still paste the text in the text box.`);
       setArticle(data);
       setArticleText(data.text);
       setText(data.text);
