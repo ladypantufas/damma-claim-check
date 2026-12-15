@@ -36,7 +36,7 @@ test("report: steps in order, edits in review recorded, hash matches canonical J
   const t = new Date("2026-12-12T01:00:00.000Z");
   const r = await buildReport({ text: "x", author_handle: null, published_at: "2026-12-11T00:00:00Z", article_url: null }, extraction, [claim], provenance,
     { prediction: async () => null, check: async () => checked, now: () => t, id: () => "00000000-0000-4000-8000-000000000000" });
-  assert.deepEqual(Object.keys(r.report.steps), ["step1_extraction", "step2_alterations", "step3_sources_and_authors", "step4_blocks", "step4_br_market_block", "step4_journalistic_block", "step4_reputational_block", "step4_compliance_block", "step4_news_block", "step5_cross_check"]);
+  assert.deepEqual(Object.keys(r.report.steps), ["step1_extraction", "step2_alterations", "step3_sources_and_authors", "step4_blocks", "step4_br_market_block", "step4_journalistic_block", "step4_reputational_block", "step4_compliance_block", "step4_authors", "step4_news_block", "step5_cross_check"]);
   assert.equal(r.report.steps.step1_extraction.claims_edited_in_review, 1); // 15 -> 12
   assert.equal(r.report.summary.confirmed, 1);
   assert.equal(r.report.summary.flags, 1);

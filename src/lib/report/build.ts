@@ -20,6 +20,10 @@ import { detectLang, type ReportLang } from "../lang";
 import { blocksLabel, defaultBlocks, planBlocks, reputationalBlock, synthesis, type BlockConfig, type BlockName, type BlockPlan, type ReputationalBlock } from "./blocks";
 import { outletOf } from "./store";
 import { trackRecord, type TrackRecord } from "./track-record";
+import { cvmConsultants, type ConsultantRecord } from "../cvm/consultants";
+import { cvmCompanyLines } from "../cvm/companies";
+import { authorsSection, type AuthorsSection } from "../compliance/authors";
+import { recommendationsIn } from "../compliance/block";
 import { checkBrClaims, findBrClaims, isOfficialBrMetric, type BrCheckedClaim } from "../market-br/check";
 import { marketContext, type MarketContextItem } from "../market-br/companies";
 import { checkDefiClaims, findDefiClaims, mayHaveDefiNumbers, solanaProtocols, DEFILLAMA_ATTRIBUTION, type DefiCheckedClaim, type DefiProtocol } from "../defillama/check";
@@ -135,7 +139,7 @@ function assemble(
   checked: (CheckedClaim & { edited_in_review: boolean; address_added_in_review: boolean; found_by_models: string[] })[],
   notCheckable: (NotCheckable & { level_context: unknown })[],
   check: { started_at: string; finished_at: string },
-  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null; defi?: DefiCheckedClaim[] | null; context?: MarketContextItem[] | null; compliance?: ComplianceBlock | null; coverage?: Coverage | null; lang?: ReportLang; post?: PostChecks | null },
+  step4: { plan: Record<BlockName, BlockPlan>; journalistic: JournalisticBlock | null; reputational: ReputationalBlock | null; brMarket: BrCheckedClaim[] | null; defi?: DefiCheckedClaim[] | null; context?: MarketContextItem[] | null; compliance?: ComplianceBlock | null; coverage?: Coverage | null; lang?: ReportLang; post?: PostChecks | null; authors?: AuthorsSection | null },
 ) {
   const count = (v: Verdict) => checked.filter((c) => c.verdict === v).length;
   const br = step4.brMarket ?? [];
@@ -240,6 +244,7 @@ function assemble(
       step4_journalistic_block: step4.journalistic,
       step4_reputational_block: step4.reputational,
       step4_compliance_block: step4.compliance ?? null,
+      ...(step4.authors ? { step4_authors: step4.authors } : {}),
       ...(step4.post ? { step4_post_checks: step4.post } : {}),
       step4_news_block: {
         tolerances: TOLERANCES,
@@ -282,6 +287,8 @@ interface Deps {
   companies?: typeof marketContext;
   defiProtocols?: () => Promise<DefiProtocol[]>;
   prediction?: typeof predictionContext;
+  /** CVM registry of securities consultants (authors in Compliance, 15/12/2026). */
+  consultants?: () => Promise<ConsultantRecord[]>;
   /** The stored post check of the same text (input.post_report_id), loaded by the route. */
   post?: PostReport | null;
 }
@@ -294,7 +301,7 @@ export async function buildReport(
   provenance: ProvenanceResult,
   deps: Deps = {},
 ): Promise<StoredReport> {
-  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims, defiCheck = checkDefiClaims, companies = marketContext, defiProtocols = solanaProtocols, prediction = predictionContext, post = null } = deps;
+  const { check = checkClaim, level = levelContext, now = () => new Date(), id = randomUUID, history = trackRecord, brCheck = checkBrClaims, defiCheck = checkDefiClaims, companies = marketContext, defiProtocols = solanaProtocols, prediction = predictionContext, post = null, consultants = cvmConsultants } = deps;
   // Only the article body is checked (step 1a): ads and headlines of other articles are not the author's claims.
   const brClaims = findBrClaims(provenance.segmentation?.article_text ?? input.text);
   const articleClaims = checkedInput(reviewed, provenance);
@@ -397,6 +404,34 @@ export async function buildReport(
     }
     if (plan.reputational.run) reputational = reputationalBlock(records, now().toISOString(), lang);
   }
+  // CVM registration of the companies the content names, in the journalistic block (15/12/2026).
+  if (journalistic) {
+    const lines = cvmCompanyLines(bodyText, lang);
+    if (lines.length) journalistic.cvm_companies = lines;
+  }
+  // Authors (15/12/2026): only when the person asked to check content and authors.
+  let authors: AuthorsSection | null = null;
+  if ((input.blocks ?? defaultBlocks()).reputational !== false) {
+    const recs = recommendationsIn(bodyText).length;
+    let registry: ConsultantRecord[] | null = null;
+    try {
+      registry = await consultants();
+    } catch {
+      registry = null; // the report never waits on the CVM site
+    }
+    const pm = provenance.page_metadata;
+    authors = authorsSection({
+      pageAuthors: pm?.authors ?? [],
+      structuredAuthor: provenance.authorship.byline.structured_data_author,
+      metaAuthor: provenance.authorship.byline.meta_author,
+      bylineInText: provenance.segmentation?.byline?.name ?? null,
+      handle: input.author_handle,
+      siteName: pm?.site_name ?? null,
+      outlet,
+      history: reputational?.verdict || null,
+      recommendations: recs,
+    }, registry, lang);
+  }
   // Compliance block: the author layer of step 2 read together (rules only, never a verdict).
   const compliance = plan.compliance.run ? complianceBlock(provenance, provenance.segmentation?.article_text ?? input.text, lang) : null;
   // Coverage map: what the blocks that ran resolve, and what is outside every block that exists today.
@@ -413,6 +448,6 @@ export async function buildReport(
     opinions: notCheckable.filter((n) => n.reason === "opinion_or_prediction").map((n) => n.quote),
   }, lang);
   const finished_at = now().toISOString();
-  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket, defi, context, compliance, coverage, lang, post: postPart });
+  const report = assemble(reportId, finished_at, input, extraction, reviewed, provenance, checked, notCheckable, { started_at, finished_at }, { plan, journalistic, reputational, brMarket, defi, context, compliance, coverage, lang, post: postPart, authors });
   return { report, sha256: sha256Hex(canonicalJson(report)) };
 }

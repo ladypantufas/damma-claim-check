@@ -63,6 +63,8 @@ export interface JournalisticBlock {
   /** CF6: count per verdict. There is no single score for the text. */
   summary: Record<Cf4Verdict, number>;
   not_run: { rule: string; name: string; reason: string }[];
+  /** CVM registration of the companies the content names (15/12/2026). Context, not a verdict. */
+  cvm_companies?: import("../cvm/companies").CvmCompanyLine[];
   /** Calculator totals (15/12/2026). */
   calculations?: { checked: number; consistent: number; inconsistent: number };
 }
