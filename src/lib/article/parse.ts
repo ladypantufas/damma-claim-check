@@ -63,6 +63,28 @@ function absolute(href: string | null, base: string): string | null {
   }
 }
 
+const AD_TOKEN = /(?:^|[-_])ads?(?:[-_]|$)/i;
+const isAdLike = (el: Element) => (el.getAttribute("class") ?? "").split(/\s+/).some((c) => AD_TOKEN.test(c)) || AD_TOKEN.test(el.getAttribute("id") ?? "");
+
+/**
+ * Some sites wrap the first paragraphs of the article in an ad container (InvestNews,
+ * "floating-ad-container", 15/12/2026). Readability drops any "-ad-" block, and the lede was lost.
+ * A wrapper that holds article paragraphs is unwrapped: its paragraphs stay, the ad slots go.
+ */
+function unwrapAdWrappers(doc: Document) {
+  for (const el of [...doc.querySelectorAll("div, section, aside")]) {
+    if (!el.parentNode || !isAdLike(el)) continue;
+    const paras = [...el.querySelectorAll("p")].filter((p) => clean(p.textContent).length >= 60);
+    if (!paras.length) continue;
+    for (const child of [...el.children]) if (isAdLike(child) && clean(child.textContent).length < 60) child.remove();
+    while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el);
+    el.remove();
+  }
+}
+
+/** Reading prompts between paragraphs ("Leia também"), not article text. */
+const READ_MORE = /^(?:leia (?:também|mais)|veja (?:também|mais)|saiba mais|read more|see also)\s*:?$/i;
+
 /** NewsArticle-like objects from every JSON-LD block, including @graph lists. */
 function jsonLdArticles(doc: Document): Json[] {
   const out: Json[] = [];
@@ -134,6 +156,7 @@ export function parseArticle(html: string, url: string): ParsedArticle {
   // Live price widgets inside sentences (CoinDesk "price chip", seen 13/12/2026) show the price at reading
   // time, not at publication: "O bitcoin BTC$48.363,06 recuperou..." would become a false claim. Removed.
   for (const el of readerDoc.querySelectorAll(LIVE_WIDGETS)) el.remove();
+  unwrapAdWrappers(readerDoc as unknown as Document);
   const reader = new Readability(readerDoc as unknown as Document, { charThreshold: 300 }).parse();
   if (!reader?.content) {
     return {
@@ -175,6 +198,7 @@ export function parseArticle(html: string, url: string): ParsedArticle {
     const t = clean(el.textContent);
     // Photo credits such as "(Imagem: Canva Pro)" are not article text; captions stay in images[].
     if (/^\(?\s*(imagem|foto|image|photo|cr[ée]dito|credit)s?\s*:/i.test(t) && t.length < 120) continue;
+    if (READ_MORE.test(t)) continue;
     if (t && blocks[blocks.length - 1] !== t) blocks.push(t);
   }
   const text = blocks.join("\n\n");
