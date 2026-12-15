@@ -69,15 +69,15 @@ export function HeroStory() {
       if (hint.current) hint.current.style.opacity = `${1 - seg(p, 0, 0.08)}`;
 
       // 2. Word pairs come in one after the other, then leave together.
-      const out = seg(p, 0.64, 0.74);
+      const out = seg(p, 0.68, 0.74);
       words.current.forEach((w, i) => {
         if (!w) return;
-        const k = seg(p, 0.24 + Math.floor(i / 2) * 0.1, 0.34 + Math.floor(i / 2) * 0.1);
+        const k = seg(p, 0.3 + Math.floor(i / 2) * 0.1, 0.38 + Math.floor(i / 2) * 0.1);
+        // Words come in sharp and leave by fading only: no blur, so they never read as smudges.
         w.style.opacity = `${k * (1 - out)}`;
         w.style.clipPath = `inset(0 0 ${(1 - k) * 100}% 0)`;
         w.style.translate = `0 ${(1 - k) * 0.4}em`;
       });
-      if (wordsBox.current) wordsBox.current.style.filter = `blur(${out * 8}px)`;
 
       // 3. Caption and buttons.
       const c = seg(p, 0.74, 0.88);
@@ -111,11 +111,12 @@ export function HeroStory() {
     >
       <div className="sticky top-(--nav-h) h-[calc(100svh-var(--nav-h))] overflow-hidden">
         <div ref={film} className="absolute inset-3 overflow-hidden rounded-3xl bg-film">
-          <LightTunnel progress={progress} still={reduced} className="absolute inset-0 h-full w-full" />
+          {/* Soft focus turns the blocks into veils of light that overlap (15/12). */}
+          <LightTunnel progress={progress} still={reduced} className="absolute inset-0 h-full w-full blur-[8px] saturate-[1.15]" />
           {/* Soft vignette so the text reads on top of the light. */}
           <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(12,8,9,0.75)_100%)]" />
           {/* Dark band across the middle, where the words sit, so the white light never washes them out. */}
-          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,transparent_22%,rgba(12,8,9,0.55)_40%,rgba(12,8,9,0.55)_60%,transparent_78%)]" />
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,transparent_22%,rgba(12,8,9,0.72)_38%,rgba(12,8,9,0.72)_62%,transparent_78%)]" />
         </div>
 
         <div className="relative z-10 flex h-full flex-col px-6 text-paper sm:px-10">
@@ -135,7 +136,7 @@ export function HeroStory() {
               </div>
               <div className="flex flex-col items-start">
                 {WORDS.map((w, i) => (
-                  <span key={w[1]} ref={(n) => { words.current[i * 2 + 1] = n; }} className="block text-paper/85 opacity-0">{lang === "pt" ? w[3] : w[1]}</span>
+                  <span key={w[1]} ref={(n) => { words.current[i * 2 + 1] = n; }} className="block text-paper opacity-0">{lang === "pt" ? w[3] : w[1]}</span>
                 ))}
               </div>
             </div>

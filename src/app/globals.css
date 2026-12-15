@@ -102,6 +102,10 @@ h3 {
       0 0 32px rgba(12, 8, 9, 0.7),
       0 0 64px rgba(127, 23, 29, 0.45);
   }
+  /* Buttons have their own solid background: no halo, or the label smudges. */
+  .on-film .btn {
+    text-shadow: none;
+  }
 
   /* Rectangular buttons with a diagonal arrow that shifts on hover. */
   .btn {
