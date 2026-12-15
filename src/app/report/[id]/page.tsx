@@ -44,6 +44,14 @@ const fmt = (v: number | null | undefined, unit: string, lang: Lang) =>
       ? `${Number(v.toFixed(2)).toLocaleString(lang === "pt" ? "pt-BR" : "en-US")}%`
       : `US$ ${v >= 1000 ? v.toLocaleString(lang === "pt" ? "pt-BR" : "en-US", { maximumFractionDigits: 0 }) : Number(v.toPrecision(4)).toLocaleString(lang === "pt" ? "pt-BR" : "en-US")}`;
 
+function cvmLabel(r: import("@/lib/compliance/authors").CvmLookup, lang: Lang): { label: string; tone: "neutral" } {
+  const t = (en: string, pt: string) => tr(lang, en, pt);
+  if (r === "registered_active") return { label: t("Name in the CVM consultant registry", "Nome no cadastro de consultores da CVM"), tone: "neutral" };
+  if (r === "registered_inactive") return { label: t("Name in the CVM registry, inactive", "Nome no cadastro da CVM, inativo"), tone: "neutral" };
+  if (r === "not_found") return { label: t("Not in the CVM consultant registry", "Fora do cadastro de consultores da CVM"), tone: "neutral" };
+  return { label: t("CVM registry not read", "Cadastro da CVM não lido"), tone: "neutral" };
+}
+
 function Block({ name, subtitle, ran, children }: { name: string; subtitle: string; ran: boolean; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5">
@@ -112,6 +120,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const facts = (jb?.facts ?? []).filter((f) => f.verdict !== "insufficient_evidence" || f.calculation);
   const cb = r.steps.step4_compliance_block;
   const rep = r.steps.step4_reputational_block;
+  const authors = (r.steps as { step4_authors?: import("@/lib/compliance/authors").AuthorsSection }).step4_authors ?? null;
   const outside = outsideCount(r);
   const pc = r.steps.step4_post_checks;
   const postItems = [...(pc?.stock_claims ?? []), ...(pc?.br_bonds ?? [])];
@@ -214,6 +223,13 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
               </li>
             ))}
           </ul>
+          {jb?.cvm_companies?.map((c) => (
+            <div key={c.ticker} className="flex flex-col gap-1 rounded-xl border border-line p-4 text-sm">
+              <Badge label={t("Company registration (CVM)", "Registro da empresa (CVM)")} tone="neutral" />
+              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
+              <span className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.source}.</span>
+            </div>
+          ))}
         </Block>
 
         <Block
@@ -283,12 +299,32 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
                     <span className="font-medium">{x.name}</span>
                     <Badge label={complianceResult(x.result, lang)} tone={complianceTone(x.result)} />
                   </div>
+                  {x.detail && <span className="text-ink-soft">{x.detail}</span>}
                   {x.quotes.slice(0, 3).map((q) => <span key={q} className="italic">&ldquo;{q}&rdquo;</span>)}
                 </li>
               ))}
             </ul>
           )}
-          {rep && <p className="text-sm text-ink-soft">{t("Track record", "Histórico")}: {rep.verdict}</p>}
+          {authors ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-line p-4 text-sm">
+              <span className="font-medium">{t("Authors", "Autores")}</span>
+              {authors.items.length === 0 && <span className="text-ink-soft">{t("The content and the page do not say who wrote it.", "O conteúdo e a página não dizem quem escreveu.")}</span>}
+              {authors.items.map((a) => (
+                <div key={a.kind + a.name} className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{a.name}</span>
+                    <span className="text-ink-soft">({a.from})</span>
+                    <Badge {...cvmLabel(a.cvm.result, lang)} />
+                  </div>
+                  <span className="text-ink-soft">{a.cvm.detail}</span>
+                </div>
+              ))}
+              {authors.history && <span className="text-ink-soft">{t("History in DAMMA", "Histórico na DAMMA")}: {authors.history}</span>}
+              <span className="text-xs text-ink-soft">{authors.note} {t("Source", "Fonte")}: {authors.source}.</span>
+            </div>
+          ) : (
+            rep && <p className="text-sm text-ink-soft">{t("Track record", "Histórico")}: {rep.verdict}</p>
+          )}
         </Block>
 
         {outside > 0 && (
