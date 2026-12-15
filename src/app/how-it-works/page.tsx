@@ -22,17 +22,17 @@ const BLOCKS: { name: [string, string]; asks: [string, string]; sources: string 
   {
     name: ["Journalistic", "Jornalístico"],
     asks: ["Which facts does the content state, and what source does it give for each? Facts with an official record are compared with it.", "Quais fatos o conteúdo afirma e que fonte dá para cada um? Fatos com registro oficial são comparados com ele."],
-    sources: "Banco Central do Brasil",
+    sources: "Banco Central do Brasil · CVM",
   },
   {
     name: ["Finews", "Finews"],
     asks: ["Do the market numbers match public data at the time of publication?", "Os números de mercado batem com os dados públicos na hora da publicação?"],
-    sources: "CoinGecko · brapi.dev · Banco Central do Brasil · Tesouro Direto · SEC EDGAR",
+    sources: "CoinGecko · DefiLlama · brapi.dev · Banco Central do Brasil · Tesouro Direto · SEC EDGAR",
   },
   {
     name: ["Compliance", "Compliance"],
     asks: ["Who is speaking, with what interest, and is there promotional language or a buy or sell call? Context, never a verdict about a person.", "Quem fala, com que interesse, e há linguagem promocional ou chamada de compra ou venda? Contexto, nunca um veredito sobre uma pessoa."],
-    sources: "",
+    sources: "CVM",
   },
 ];
 
