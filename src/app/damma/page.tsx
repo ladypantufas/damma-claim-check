@@ -10,6 +10,7 @@ import { checkLink, checkText } from "@/lib/wallet/run";
 import { DammaLogo } from "@/components/DammaLogo";
 import BlockPicker from "@/components/BlockPicker";
 import { useLang } from "@/lib/i18n";
+import { useResetOnReturn } from "@/lib/ui/useResetOnReturn";
 import { FRONT_PAGE_MESSAGE, isFrontPageUrl } from "@/lib/article/front-page";
 
 
@@ -21,6 +22,8 @@ export default function DammaAccount() {
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const { t } = useLang();
+  // Back from the report: the page comes back as it was, so free the buttons again.
+  useResetOnReturn(() => setBusy(false));
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);

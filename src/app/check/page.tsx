@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { METRICS, QUALIFIERS, expectedUnit, type Claim, type Metric, type Qualifier, type RejectedClaim } from "@/lib/claims/schema";
 import { DammaLogo } from "@/components/DammaLogo";
+import { useResetOnReturn } from "@/lib/ui/useResetOnReturn";
 
 /** Same list as OFFICIAL_BR_METRICS (market-br/check.ts, server only). */
 const isOfficialBrMetric = (m: string) => ["selic_target", "minimum_wage", "ipca_12m", "ipca_month"].includes(m);
@@ -72,6 +73,12 @@ export default function CheckPage() {
   const [error, setError] = useState<string | null>(null);
   const [claims, setClaims] = useState<Claim[] | null>(null);
   const [meta, setMeta] = useState<Omit<ExtractResponse, "claims"> | null>(null);
+  // Back from the report: the page comes back as it was, so free the buttons again.
+  useResetOnReturn(() => {
+    setReporting(false);
+    setLoading(false);
+    setReading(false);
+  });
 
   async function readArticle() {
     setReading(true);
