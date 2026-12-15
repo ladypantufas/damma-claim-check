@@ -70,7 +70,7 @@ export default function Home() {
             <div className="bg-[#fdf8f4] shadow-[0_20px_50px_-20px_rgba(5,36,39,0.35)]">
               <SheetEdge />
               <div className="flex flex-col gap-5 p-8">
-                <p className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-wine"><T en="Example report · FinaNews" pt="Laudo de exemplo · FinaNews" /></p>
+                <p className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-wine"><T en="Example report · Finews" pt="Laudo de exemplo · Finews" /></p>
                 <p className="border-b-2 border-petrol pb-4 font-display text-2xl text-petrol">CoinDesk</p>
                 <div className="flex items-center justify-between gap-4 border border-line px-4 py-3">
                   <span className="text-petrol"><T en="Market numbers that match CoinGecko" pt="Números de mercado que batem com a CoinGecko" /></span>

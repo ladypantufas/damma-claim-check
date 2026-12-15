@@ -13,6 +13,11 @@ import { cacheGet, cacheKey, cacheSet } from "../claims/cache";
 
 export const SELIC_TARGET_SERIES = 432;
 export const MINIMUM_WAGE_SERIES = 1619;
+/** Added 14/12/2026 (Bianca: more official sources in the report). IPCA is IBGE's, published in SGS. */
+export const IPCA_12M_SERIES = 13522;
+export const IPCA_MONTH_SERIES = 433;
+/** US dollar PTAX, selling rate, daily (R$). */
+export const PTAX_SELL_SERIES = 1;
 export const BCB_ATTRIBUTION = "Banco Central do Brasil, SGS (ODbL)";
 export const BRAPI_ATTRIBUTION = "brapi.dev";
 

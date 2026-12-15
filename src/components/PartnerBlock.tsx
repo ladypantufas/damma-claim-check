@@ -6,7 +6,7 @@ import { T } from "@/lib/i18n";
 
 const OFFER: [string, string][] = [
   ["DAMMA seal on the content its users see, linking to the public report", "Selo DAMMA nos conteúdos que os usuários veem, com link para o laudo público"],
-  ["Public report in three blocks: Journalistic, FinaNews and Compliance", "Laudo público em três blocos: Jornalístico, FinaNews e Compliance"],
+  ["Public report in three blocks: Journalistic, Finews and Compliance", "Laudo público em três blocos: Jornalístico, Finews e Compliance"],
   ["Each report's fingerprint registered on Solana, which anyone can verify", "Impressão digital de cada laudo registrada na Solana, que qualquer pessoa confere"],
 ];
 const HOW: [string, string][] = [

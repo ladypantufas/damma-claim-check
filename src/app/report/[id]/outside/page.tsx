@@ -14,8 +14,8 @@ import { tr } from "@/lib/lang";
 import { langOf, notCheckableLabel, outsideItems, topicLabel } from "@/lib/report/view";
 
 const BLOCK: Record<string, [string, string]> = {
-  news: ["FinaNews (crypto)", "FinaNews (cripto)"],
-  br_market: ["FinaNews (Brazilian market)", "FinaNews (mercado brasileiro)"],
+  news: ["Finews (crypto)", "Finews (cripto)"],
+  br_market: ["Finews (Brazilian market)", "Finews (mercado brasileiro)"],
   journalistic: ["Journalistic", "Jornalístico"],
   reputational: ["Track record", "Histórico"],
   compliance: ["Compliance", "Compliance"],

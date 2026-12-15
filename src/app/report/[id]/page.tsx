@@ -1,6 +1,6 @@
 // Public report, page 1 (14/12/2026, Bianca): the result for the final reader, in the language
 // of the content. It opens with the coverage line, then the result, what to keep in mind and the
-// three blocks (Journalistic, FinaNews, Compliance). What stays outside the blocks goes to
+// three blocks (Journalistic, Finews, Compliance). What stays outside the blocks goes to
 // page 2 (/report/{id}/outside). The method is never shown here.
 // Presentation only: everything shown is derived from the stored report JSON.
 
@@ -107,6 +107,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const coverage = r.steps.step4_blocks?.coverage;
   const crypto = r.steps.step5_cross_check.claims;
   const br = r.steps.step4_br_market_block?.claims ?? [];
+  const defi = (r.steps as { step4_defi_block?: { claims: import("@/lib/defillama/check").DefiCheckedClaim[] } }).step4_defi_block?.claims ?? [];
   const jb = r.steps.step4_journalistic_block;
   const facts = (jb?.facts ?? []).filter((f) => f.verdict !== "insufficient_evidence");
   const cb = r.steps.step4_compliance_block;
@@ -115,7 +116,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
   const pc = r.steps.step4_post_checks;
   const postItems = [...(pc?.stock_claims ?? []), ...(pc?.br_bonds ?? [])];
   const postCrypto = pc?.market_claims ?? [];
-  const finaRan = crypto.length > 0 || br.length > 0 || postItems.length > 0 || postCrypto.length > 0 || (pc?.targets.length ?? 0) > 0;
+  const finaRan = crypto.length > 0 || br.length > 0 || defi.length > 0 || postItems.length > 0 || postCrypto.length > 0 || (pc?.targets.length ?? 0) > 0;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -211,7 +212,7 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
         </Block>
 
         <Block
-          name="FinaNews"
+          name="Finews"
           subtitle={t("Market numbers compared with public data at the time of publication.", "Números de mercado comparados com dados públicos na hora da publicação.")}
           ran
         >
@@ -238,6 +239,13 @@ async function ReportBody({ params }: { params: Promise<{ id: string }> }) {
               {x.price_at_check_usd !== null && (
                 <span className="text-ink-soft">{t("CoinGecko price at the check", "Preço na CoinGecko na checagem")}: {fmt(x.price_at_check_usd, "USD", lang)}</span>
               )}
+            </div>
+          ))}
+          {defi.map((c) => (
+            <div key={c.metric + c.protocol.slug + c.claimed_value} className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm">
+              <Badge {...verdictLabel(c.verdict, lang)} />
+              <span className="italic">&ldquo;{c.quote}&rdquo;</span>
+              <span className="text-ink-soft">{c.detail} {t("Source", "Fonte")}: {c.data_source}.</span>
             </div>
           ))}
           {br.map((c) => (

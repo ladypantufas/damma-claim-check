@@ -104,7 +104,7 @@ export function keepInMind(r: Report): string[] {
   if (s3.conflict_of_interest.status === "not_declared") out.push(t("The text does not say whether the author holds, or was paid to promote, these assets.", "O texto não diz se o autor tem, ou foi pago para divulgar, esses ativos."));
   if (s3.conflict_of_interest.status === "declared") out.push(t("The text declares a possible conflict of interest (see Compliance).", "O texto declara um possível conflito de interesse (veja Compliance)."));
   const im = imprecise(r);
-  if (im) out.push(t(`${im} statement(s) use a real number in a way that is imprecise or misleading (see FinaNews).`, `${im} afirmação(ões) usam um número real de forma imprecisa ou enganosa (veja FinaNews).`));
+  if (im) out.push(t(`${im} statement(s) use a real number in a way that is imprecise or misleading (see Finews).`, `${im} afirmação(ões) usam um número real de forma imprecisa ou enganosa (veja Finews).`));
   const own = r.steps.step4_post_checks?.interested_source;
   if (own) out.push(own);
   for (const x of r.steps.step4_post_checks?.risk_signals ?? []) out.push(`$${x.ticker}: ${x.detail}`);

@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   // Optional per-analysis switch: { "blocks": { "news": false } }. Only known block names, only false counts.
   const rawBlocks = (body?.blocks ?? {}) as Record<string, unknown>;
   const blocks = Object.fromEntries(BLOCK_NAMES.filter((b) => rawBlocks[b] === false).map((b) => [b, false]));
-  // Text or post (14/12/2026): the post check of the same text joins FinaNews (SEC 13F, Tesouro Direto,
+  // Text or post (14/12/2026): the post check of the same text joins Finews (SEC 13F, Tesouro Direto,
   // cashtag tokens). With no publication time, data is compared at the time of the post check, and the report says so.
   const postId = str(body?.post_report_id);
   const post = postId ? await loadPostReport(postId) : null;

@@ -26,7 +26,7 @@ const BLOCKS: { name: [string, string]; asks: [string, string]; sources: string 
     sources: "Banco Central do Brasil",
   },
   {
-    name: ["FinaNews", "FinaNews"],
+    name: ["Finews", "Finews"],
     asks: ["Do the market numbers match public data at the time of publication?", "Os números de mercado batem com os dados públicos na hora da publicação?"],
     sources: "CoinGecko · brapi.dev · Banco Central do Brasil · Tesouro Direto · SEC EDGAR",
   },

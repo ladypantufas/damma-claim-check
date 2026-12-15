@@ -8,7 +8,7 @@ import { useLang } from "@/lib/i18n";
 
 const ACTIVE = [
   { name: ["Journalistic", "Jornalístico"], body: ["Facts, sources and quotes in the text.", "Fatos, fontes e citações do texto."] },
-  { name: ["FinaNews", "FinaNews"], body: ["Market numbers against CoinGecko, B3 and SEC data.", "Números de mercado comparados com CoinGecko, B3 e SEC."] },
+  { name: ["Finews", "Finews"], body: ["Market numbers against CoinGecko, B3 and SEC data.", "Números de mercado comparados com CoinGecko, B3 e SEC."] },
   { name: ["Compliance", "Compliance"], body: ["Rules and disclosures the text should follow.", "Regras e avisos que o texto deveria seguir."] },
 ];
 

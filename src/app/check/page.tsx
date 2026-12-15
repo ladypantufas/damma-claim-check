@@ -8,6 +8,9 @@ import { useRouter } from "next/navigation";
 import { METRICS, QUALIFIERS, expectedUnit, type Claim, type Metric, type Qualifier, type RejectedClaim } from "@/lib/claims/schema";
 import { DammaLogo } from "@/components/DammaLogo";
 
+/** Same list as OFFICIAL_BR_METRICS (market-br/check.ts, server only). */
+const isOfficialBrMetric = (m: string) => ["selic_target", "minimum_wage", "ipca_12m", "ipca_month"].includes(m);
+
 const METRIC_LABEL: Record<Metric, string> = {
   price: "Price (USD)",
   price_change_pct: "Price change (%)",
@@ -258,13 +261,13 @@ export default function CheckPage() {
                 </li>
                 <li>
                   <span className="font-medium">Journalistic block:</span> always runs. Up to 5 factual statements with the source the text gives
-                  {(meta?.blocks_preview?.br_numbers.filter((b) => b.metric === "selic_target" || b.metric === "minimum_wage").length ?? 0) > 0
-                    ? `; ${meta?.blocks_preview?.br_numbers.filter((b) => b.metric === "selic_target" || b.metric === "minimum_wage").length} with an official record (Selic or minimum wage) get a verdict.`
-                    : "; a verdict only where an official record exists (Selic, minimum wage)."}
+                  {(meta?.blocks_preview?.br_numbers.filter((b) => isOfficialBrMetric(b.metric)).length ?? 0) > 0
+                    ? `; ${meta?.blocks_preview?.br_numbers.filter((b) => isOfficialBrMetric(b.metric)).length} with an official record (Selic, minimum wage or IPCA) get a verdict.`
+                    : "; a verdict only where an official record exists (Selic, minimum wage, IPCA)."}
                 </li>
                 {(meta?.blocks_preview?.br_numbers.length ?? 0) > 0 && (
                   <li>
-                    <span className="font-medium">Brazilian market block:</span> {meta?.blocks_preview?.br_numbers.length} number(s) on Selic, minimum wage, B3 stocks or Ibovespa, checked against Banco Central and brapi.dev.
+                    <span className="font-medium">Brazilian market block:</span> {meta?.blocks_preview?.br_numbers.length} number(s) on Selic, minimum wage, IPCA, US dollar, B3 stocks or Ibovespa, checked against Banco Central and brapi.dev.
                   </li>
                 )}
                 <li>
