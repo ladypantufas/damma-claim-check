@@ -91,6 +91,18 @@ h3 {
     line-height: 1.02;
   }
 
+  /* Text on the hero film (15/12/2026): the light tunnel has near-white frames, so cream text
+     alone disappears. A tight dark outline plus a wide soft halo in the film colour, with a hint
+     of wine, keeps it legible on any frame without changing the letter colour. */
+  .on-film {
+    text-shadow:
+      0 0 1px rgba(12, 8, 9, 0.9),
+      0 1px 2px rgba(12, 8, 9, 0.85),
+      0 0 12px rgba(12, 8, 9, 0.8),
+      0 0 32px rgba(12, 8, 9, 0.7),
+      0 0 64px rgba(127, 23, 29, 0.45);
+  }
+
   /* Rectangular buttons with a diagonal arrow that shifts on hover. */
   .btn {
     display: inline-flex;

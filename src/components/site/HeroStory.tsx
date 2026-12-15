@@ -114,18 +114,20 @@ export function HeroStory() {
           <LightTunnel progress={progress} still={reduced} className="absolute inset-0 h-full w-full" />
           {/* Soft vignette so the text reads on top of the light. */}
           <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(12,8,9,0.75)_100%)]" />
+          {/* Dark band across the middle, where the words sit, so the white light never washes them out. */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,transparent_22%,rgba(12,8,9,0.55)_40%,rgba(12,8,9,0.55)_60%,transparent_78%)]" />
         </div>
 
         <div className="relative z-10 flex h-full flex-col px-6 text-paper sm:px-10">
           {/* 1. Title */}
-          <h1 className={`display pointer-events-none absolute inset-x-6 flex flex-col gap-2 text-[clamp(3rem,8.5vw,8.5rem)] sm:inset-x-10 md:flex-row md:justify-between ${reduced ? "top-[14%]" : "top-1/2 -translate-y-1/2"}`}>
+          <h1 className={`display on-film pointer-events-none absolute inset-x-6 flex flex-col gap-2 text-[clamp(3rem,8.5vw,8.5rem)] sm:inset-x-10 md:flex-row md:justify-between ${reduced ? "top-[14%]" : "top-1/2 -translate-y-1/2"}`}>
             <span ref={left} className="block will-change-[translate,opacity,filter]">{heading[0]}</span>
             <span ref={right} className="block text-right will-change-[translate,opacity,filter]">{heading[1]}</span>
           </h1>
 
           {/* 2. Word pairs on each side of the light. */}
           {!reduced && (
-            <div ref={wordsBox} aria-hidden className="display pointer-events-none absolute inset-x-6 top-1/2 grid -translate-y-1/2 grid-cols-2 gap-x-[18vw] text-[clamp(1.75rem,4.4vw,4.75rem)] sm:inset-x-10">
+            <div ref={wordsBox} aria-hidden className="display on-film pointer-events-none absolute inset-x-6 top-1/2 grid -translate-y-1/2 grid-cols-2 gap-x-[18vw] text-[clamp(1.75rem,4.4vw,4.75rem)] sm:inset-x-10">
               <div className="flex flex-col items-end text-right">
                 {WORDS.map((w, i) => (
                   <span key={w[0]} ref={(n) => { words.current[i * 2] = n; }} className="block opacity-0">{lang === "pt" ? w[2] : w[0]}</span>
@@ -133,7 +135,7 @@ export function HeroStory() {
               </div>
               <div className="flex flex-col items-start">
                 {WORDS.map((w, i) => (
-                  <span key={w[1]} ref={(n) => { words.current[i * 2 + 1] = n; }} className="block text-paper/60 opacity-0">{lang === "pt" ? w[3] : w[1]}</span>
+                  <span key={w[1]} ref={(n) => { words.current[i * 2 + 1] = n; }} className="block text-paper/85 opacity-0">{lang === "pt" ? w[3] : w[1]}</span>
                 ))}
               </div>
             </div>
@@ -144,7 +146,7 @@ export function HeroStory() {
           <div
             ref={caption}
             inert={!(ctaOn || reduced)}
-            className={`absolute inset-x-6 bottom-[9%] mx-auto flex max-w-2xl flex-col items-center gap-6 text-center sm:inset-x-10 ${reduced ? "" : "opacity-0"}`}
+            className={`on-film absolute inset-x-6 bottom-[9%] mx-auto flex max-w-2xl flex-col items-center gap-6 text-center sm:inset-x-10 ${reduced ? "" : "opacity-0"}`}
           >
             <p className="eyebrow text-paper/70">Powered by Solana</p>
             <p className="text-base text-paper/90 sm:text-lg">
