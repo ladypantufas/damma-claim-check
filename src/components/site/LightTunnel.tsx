@@ -12,6 +12,8 @@ import { useEffect, useRef, type RefObject } from "react";
 type Shard = { side: 1 | -1; y: number; z: number; len: number; h: number; hue: number; tall: boolean };
 
 const COUNT = 200;
+// Scroll points where the text changes (keep in sync with HeroStory): the light swells there.
+const BEATS = [0.08, 0.32, 0.42, 0.52, 0.71];
 // Wine light on a warm black: deep wine, bright wine, paper white at the core.
 const COLORS = ["127,23,29", "192,40,63", "232,92,110", "246,233,223"];
 
@@ -70,9 +72,12 @@ export function LightTunnel({
       last = now;
       const p = progress.current ?? 0;
       // Converge only in the last part of the scroll.
-      const squeeze = Math.min(Math.max((p - 0.62) / 0.3, 0), 1);
-      // Slow drift (15/12): layers of light passing, not a rush.
-      const speed = 0.16 + p * 0.3;
+      // Starts as the word pairs leave (HeroStory: words out at 0.68), so the light takes over.
+      const squeeze = Math.min(Math.max((p - 0.68) / 0.24, 0), 1);
+      // Rhythm (15/12): a slow drift while text is on screen, and a short swell of light on
+      // each beat of the text: title splitting, each word pair coming in, the words leaving.
+      const pulse = Math.max(...BEATS.map((b) => Math.exp(-(((p - b) / 0.035) ** 2))));
+      const speed = 0.12 + pulse * 0.55 + squeeze * 0.35;
 
       // Trails: paint the background with low alpha instead of clearing (motion blur).
       ctx.globalCompositeOperation = "source-over";
@@ -98,7 +103,7 @@ export function LightTunnel({
         if (Math.abs(x1 - cx) > w / 2 + 50) continue; // whole streak already past the edge
 
         // Low alpha so overlapping layers add up to light instead of burning to flat white.
-        const alpha = Math.min(0.5, 0.45 / (near + 0.4)) * (0.3 + s.hue * 0.45);
+        const alpha = Math.min(0.5, 0.45 / (near + 0.4)) * (0.3 + s.hue * 0.45) * (0.75 + pulse * 0.45);
         const color = COLORS[Math.min(COLORS.length - 1, Math.floor((1 - Math.min(near / 4, 1)) * (COLORS.length - 0.01) * (0.6 + s.hue * 0.4)))];
         const left = Math.min(x1, x2);
         const width = Math.abs(x2 - x1);
