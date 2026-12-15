@@ -6,6 +6,7 @@
 
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
+import { looksLikeFrontPage } from "./front-page";
 
 export interface ArticleLink {
   text: string;
@@ -33,6 +34,8 @@ export interface ParsedArticle {
   /** Where each metadata field came from, for the report's method section. */
   metadata_source: { authors: MetaSource; published_at: MetaSource };
   warnings: string[];
+  /** Home or section page with many news items (15/12/2026): see front-page.ts. */
+  front_page?: boolean;
 }
 export type MetaSource = "structured_data" | "meta_tag" | "page_text" | "not_found";
 
@@ -124,6 +127,7 @@ export function parseArticle(html: string, url: string): ParsedArticle {
     meta(doc as unknown as Document, "og:site_name") ??
     ld.map((a) => (a.publisher as Json | undefined)?.name).find((n): n is string => typeof n === "string") ??
     null;
+  const front_page = looksLikeFrontPage({ has_article_data: ld.length > 0, og_type: meta(doc as unknown as Document, "og:type"), published_at });
   const ldTitle = ld.map((a) => a.headline).find((h): h is string => typeof h === "string") ?? null;
 
   const readerDoc = parseHTML(html).document;
@@ -144,6 +148,7 @@ export function parseArticle(html: string, url: string): ParsedArticle {
       images: ogImage ? [{ src: ogImage, alt: null, caption: null }] : [],
       metadata_source: { authors: authorsFrom, published_at: publishedFrom },
       warnings: ["The content could not be found on the page. It may be loaded by JavaScript or behind a paywall: paste the text instead."],
+      front_page,
     };
   }
 
@@ -211,5 +216,6 @@ export function parseArticle(html: string, url: string): ParsedArticle {
     images,
     metadata_source: { authors: authorsFrom, published_at: publishedFrom },
     warnings,
+    front_page,
   };
 }
