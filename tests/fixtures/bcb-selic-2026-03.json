@@ -1,0 +1,7 @@
+{
+  "_source": "Banco Central do Brasil, SGS 432 (meta Selic). Capturado ao vivo em 15/12/2026 pelo navegador da Bianca. Mudanças em 2026: 15.00 até 18/03, 14.75 em 19/03, 14.50 em 30/04, 14.25 em 18/06, 14.00 em 06/08, 13.75 em 17/09, 13.75 em 14/12.",
+  "rows": [
+    {"date": "2026-03-01", "value": 15.0}, {"date": "2026-03-18", "value": 15.0},
+    {"date": "2026-03-19", "value": 14.75}, {"date": "2026-03-31", "value": 14.75}
+  ]
+}
