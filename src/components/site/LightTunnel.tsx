@@ -77,7 +77,8 @@ export function LightTunnel({
       // Rhythm (15/12): a slow drift while text is on screen, and a short swell of light on
       // each beat of the text: title splitting, each word pair coming in, the words leaving.
       const pulse = Math.max(...BEATS.map((b) => Math.exp(-(((p - b) / 0.035) ** 2))));
-      const speed = 0.12 + pulse * 0.55 + squeeze * 0.35;
+      // x1.5 (15/12 20h): same rhythm, a bit livelier.
+      const speed = 1.5 * (0.12 + pulse * 0.55 + squeeze * 0.35);
 
       // Trails: paint the background with low alpha instead of clearing (motion blur).
       ctx.globalCompositeOperation = "source-over";
