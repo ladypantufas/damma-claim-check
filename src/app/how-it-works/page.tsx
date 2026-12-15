@@ -11,17 +11,29 @@ const JOURNEY = [
   ["Reading and extraction", "The article body is separated from the page. Two language models list the market claims in parallel, and every claim must quote the text: anything not in it is dropped.", "Leitura e extração", "O corpo da matéria é separado da página. Dois modelos de linguagem listam as afirmações de mercado em paralelo, e toda afirmação precisa citar o texto: o que não está nele é descartado."],
   ["Alterations and context", "Pasted text against the page at the link, sentences that may come from another context, conclusions stated as fact without data, old texts and rules no longer in force.", "Alterações e contexto", "Texto colado contra a página do link, frases que podem vir de outro contexto, conclusões ditas como fato sem dados, textos antigos e normas fora de vigor."],
   ["Sources and authors", "Author against the token's official account, sources cited, conflict-of-interest phrases, people quoted and interested sources.", "Fontes e autores", "Autor contra a conta oficial do token, fontes citadas, frases de conflito de interesse, pessoas citadas e fontes interessadas."],
-  ["Cross-check with market data", "Each number is compared with data from the time of publication: CoinGecko for crypto, brapi.dev and Banco Central for Brazil, SEC EDGAR for US insider trades.", "Cruzamento com dados de mercado", "Cada número é comparado com dados da hora da publicação: CoinGecko para cripto, brapi.dev e Banco Central para o Brasil, SEC EDGAR para operações de insiders nos EUA."],
+  ["Cross-check with market data", "Each number is compared with data from the time of publication: CoinGecko for crypto, brapi.dev, Banco Central and Tesouro Direto for Brazil, SEC EDGAR for US insider trades.", "Cruzamento com dados de mercado", "Cada número é comparado com dados da hora da publicação: CoinGecko para cripto, brapi.dev, Banco Central e Tesouro Direto para o Brasil, SEC EDGAR para operações de insiders nos EUA."],
   ["The report", "A public report in the language of the content, organized by block, with what stayed outside and the limitations on a second page.", "O laudo", "Um laudo público no idioma do conteúdo, organizado por bloco, com o que ficou de fora e as limitações numa segunda página."],
   ["Registration on Solana", "The SHA-256 of the report goes on Solana devnet in an SPL Memo.", "Registro na Solana", "O SHA-256 do laudo vai para a devnet da Solana num SPL Memo."],
   ["Anyone verifies", "The verify page reads the transaction straight from Solana, recomputes the hash in the browser and compares.", "Qualquer pessoa confere", "A página de conferência lê a transação direto da Solana, recalcula o hash no navegador e compara."],
 ];
 
-const BLOCKS = [
-  ["Journalistic", "Up to 5 factual statements and the source the text gives for each.", "Jornalístico", "Até 5 afirmações factuais e a fonte que o texto dá para cada uma."],
-  ["News (crypto)", "Price, change, market cap, volume and liquidity of Solana tokens and crypto.", "Notícias (cripto)", "Preço, variação, valor de mercado, volume e liquidez de tokens da Solana e cripto."],
-  ["Brazilian market", "B3 stocks, Ibovespa and Selic.", "Mercado brasileiro", "Ações da B3, Ibovespa e Selic."],
-  ["Reputational", "A plain count of earlier reports from the same outlet or author. Not a rating.", "Reputacional", "Uma contagem simples de laudos anteriores do mesmo veículo ou autor. Não é nota."],
+// Blocks as the report shows them (Journalistic, Finews, Compliance). Text from the team's /about of 15/12/2026.
+const BLOCKS: { name: [string, string]; asks: [string, string]; sources: string }[] = [
+  {
+    name: ["Journalistic", "Jornalístico"],
+    asks: ["Which facts does the content state, and what source does it give for each? Facts with an official record are compared with it.", "Quais fatos o conteúdo afirma e que fonte dá para cada um? Fatos com registro oficial são comparados com ele."],
+    sources: "Banco Central do Brasil",
+  },
+  {
+    name: ["Finews", "Finews"],
+    asks: ["Do the market numbers match public data at the time of publication?", "Os números de mercado batem com os dados públicos na hora da publicação?"],
+    sources: "CoinGecko · brapi.dev · Banco Central do Brasil · Tesouro Direto · SEC EDGAR",
+  },
+  {
+    name: ["Compliance", "Compliance"],
+    asks: ["Who is speaking, with what interest, and is there promotional language or a buy or sell call? Context, never a verdict about a person.", "Quem fala, com que interesse, e há linguagem promocional ou chamada de compra ou venda? Contexto, nunca um veredito sobre uma pessoa."],
+    sources: "",
+  },
 ];
 
 const VERDICTS = [
@@ -68,13 +80,14 @@ export default function HowItWorks() {
           <div className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 md:py-28">
             <p className="eyebrow text-wine"><T en="Thematic blocks" pt="Blocos temáticos" /></p>
             <h2 className="display mt-4 max-w-3xl text-4xl md:text-5xl">
-              <T en="They run together and complement each other." pt="Eles rodam juntos e se complementam." />
+              <T en="Three blocks, one report." pt="Três blocos, um laudo." />
             </h2>
-            <div className="mt-12 grid border-t border-l border-line sm:grid-cols-2 lg:grid-cols-4">
-              {BLOCKS.map(([title, body, titlePt, bodyPt]) => (
-                <div key={title} className="flex flex-col gap-3 border-r border-b border-line p-6">
-                  <h3 className="text-lg font-medium"><T en={title} pt={titlePt} /></h3>
-                  <p className="text-sm text-ink-soft"><T en={body} pt={bodyPt} /></p>
+            <div className="mt-12 grid border-t border-l border-line md:grid-cols-3">
+              {BLOCKS.map((b) => (
+                <div key={b.name[0]} className="flex flex-col gap-3 border-r border-b border-line p-6 md:p-8">
+                  <h3 className="text-xl font-medium text-wine"><T en={b.name[0]} pt={b.name[1]} /></h3>
+                  <p className="text-ink-soft"><T en={b.asks[0]} pt={b.asks[1]} /></p>
+                  {b.sources && <p className="eyebrow mt-auto pt-4 text-ink-soft"><T en="Public data" pt="Dados públicos" />: {b.sources}</p>}
                 </div>
               ))}
             </div>

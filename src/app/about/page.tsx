@@ -6,6 +6,16 @@ import Link from "next/link";
 import { SiteFooter, SiteNav } from "@/components/site/SiteNav";
 import { T } from "@/lib/i18n";
 
+// What stays out of a report, on purpose. Text from the team's /about of 15/12/2026.
+const OUT: [string, string][] = [
+  ["Opinions and predictions are listed, never rated.", "Opiniões e previsões são listadas, nunca avaliadas."],
+  ["Statements outside the blocks are counted and shown on page 2, not analysed.", "Afirmações fora dos blocos são contadas e mostradas na página 2, sem análise."],
+  ["Content fetched in English stays in English, so nothing is lost in translation.", "O que é buscado em inglês fica em inglês, para nada se perder na tradução."],
+  ["Nobody connects a wallet to DAMMA.", "Ninguém conecta a própria carteira à DAMMA."],
+  ["It is not investment advice.", "Não é recomendação de investimento."],
+  ["It is not an AI detector. AI-generated text is not detected yet.", "Não é detector de IA. Texto gerado por IA ainda não é detectado."],
+];
+
 const VALUES = [
   ["Verifiable by anyone", "A report is not a promise. Its SHA-256 is on Solana, and anyone can recompute it and see the report was never changed, without trusting DAMMA.", "Verificável por qualquer pessoa", "Um laudo não é uma promessa. O SHA-256 dele está na Solana, e qualquer pessoa recalcula e vê que ele nunca foi alterado, sem precisar confiar na DAMMA."],
   ["Facts, not opinions", "DAMMA checks factual claims against public data. Opinions and forecasts are listed as not checkable, never scored.", "Fatos, não opiniões", "A DAMMA checa afirmações factuais com dados públicos. Opiniões e previsões aparecem como não checáveis, nunca recebem nota."],
@@ -62,11 +72,11 @@ export default function About() {
 
         <section className="border-t border-line">
           <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-20 sm:px-6 md:grid-cols-[1fr_2fr] md:py-28">
-            <p className="eyebrow text-ink-soft"><T en="What DAMMA is not" pt="O que a DAMMA não é" /></p>
+            <p className="eyebrow text-ink-soft"><T en="What stays out, on purpose" pt="O que fica de fora, de propósito" /></p>
             <ul className="flex flex-col border-t border-line text-lg">
-              <li className="border-b border-line py-5"><T en="Not investment advice. A report says whether a number matches the data, not what to buy." pt="Não é recomendação de investimento. O laudo diz se um número bate com os dados, não o que comprar." /></li>
-              <li className="border-b border-line py-5"><T en="Not a rating of outlets or authors. The reputational block is a plain count of earlier reports." pt="Não é nota para veículos ou autores. O bloco reputacional é só uma contagem de laudos anteriores." /></li>
-              <li className="border-b border-line py-5"><T en="Not an AI detector. AI-generated text is not detected yet." pt="Não é detector de IA. Texto gerado por IA ainda não é detectado." /></li>
+              {OUT.map(([en, pt]) => (
+                <li key={en} className="border-b border-line py-5"><T en={en} pt={pt} /></li>
+              ))}
             </ul>
           </div>
         </section>
